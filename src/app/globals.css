@@ -1,0 +1,65 @@
+@import "tailwindcss";
+:root {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #172033;
+  background: #f6f8fc;
+}
+body {
+  margin: 0;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+select,
+textarea {
+  border: 1px solid #dce5f2;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: white;
+  width: 100%;
+  font: inherit;
+  min-width: 0;
+}
+textarea {
+  min-height: 90px;
+}
+label {
+  font-size: 13px;
+  color: #334155;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 13px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+th {
+  background: #eaf2ff;
+  color: #475569;
+  font-weight: 600;
+}
+summary {
+  cursor: pointer;
+}
+input[type="checkbox"] {
+  accent-color: #155eef;
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #155eef;
+  outline-offset: 3px;
+}

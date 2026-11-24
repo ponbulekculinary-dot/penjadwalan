@@ -10,3 +10,6 @@ node_modules/
 .env.*
 .dev.vars
 .dev.vars.*
+!.env.example
+.next/
+*.tsbuildinfo

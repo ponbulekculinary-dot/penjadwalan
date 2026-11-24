@@ -1,3 +1,5 @@
+> Migration preview: the default app on this feature branch is Next.js 16 + Auth.js + Prisma/PostgreSQL. See [MIGRATION_REVIEW.md](MIGRATION_REVIEW.md) for setup, verified tests and cloud blockers. `npm run build:legacy` and `npm run dev:legacy` retain the original implementation for regression testing. Production Netlify is unchanged; do not merge this migration branch into main before reviewing the Vercel cutover.
+
 # Frame — penjadwalan tim kamera
 
 Aplikasi web/H5 untuk tim kamera Tamsir dan MOI. Anggota dapat login, mengganti password, mencatat izin seharian, OFF sebulan, pilihan beberapa ibadah di MOI dan/atau Tamsir selama sebulan, dan mengajukan pilihan ibadah. Bowo mengelola status kas; anggota lain hanya melihat status kasnya sendiri.

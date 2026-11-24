@@ -34,6 +34,7 @@ async function passwordMatches(password, stored) {
   return difference === 0;
 }
 async function memberFromSession(request, env) {
+  if(env.authenticatedMember)return env.authenticatedMember;
   const token = cookieToken(request);
   if (!token) return null;
   const row = await env.DB.prepare('SELECT member FROM sessions WHERE token_hash=? AND expires>?').bind(await sha256(token), now()).first();

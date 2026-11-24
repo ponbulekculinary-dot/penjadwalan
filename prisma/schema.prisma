@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+model User {
+  name String @id
+  password_hash String?
+  schedule_active Int @default(1)
+  @@map("users")
+}
+model Session {
+  token_hash String @id
+  member String
+  expires BigInt
+  @@map("sessions")
+}
+model Availability {
+  id Int @id @default(autoincrement())
+  member String
+  kind String
+  day String?
+  month String?
+  location String?
+  note String @default("")
+  created BigInt
+  services_json String @default("[]")
+  @@map("availability")
+}
+model Request {
+  id Int @id @default(autoincrement())
+  member String
+  day String
+  location String
+  service String
+  note String @default("")
+  created BigInt
+  @@map("requests")
+}
+model Cash {
+  month String
+  member String
+  status String
+  updated_by String
+  updated_at BigInt?
+  @@id([month,member])
+  @@map("cash")
+}
+model Schedule {
+  month String @id
+  draft_json String?
+  published_json String?
+  generated_at BigInt?
+  published_at BigInt?
+  revision Int @default(0)
+  updated_by String?
+  action String?
+  status String @default("draft")
+  approval_note String?
+  approved_by String?
+  @@map("schedules")
+}
+model AppMeta {
+  key String @id
+  value Int
+  @@map("app_meta")
+}
+model ScheduleHistory {
+  id Int @id @default(autoincrement())
+  month String
+  revision Int
+  actor String
+  action String
+  created BigInt
+  before_json String?
+  after_json String
+  @@unique([month,revision])
+  @@index([month,revision])
+  @@map("schedule_history")
+}
+model ScheduleMonthLock {
+  month String @id
+  created BigInt
+  @@map("schedule_month_locks")
+}
+model ExchangeRequest {
+  id Int @id @default(autoincrement())
+  member String
+  day String
+  note String
+  created BigInt
+  @@map("exchange_requests")
+}

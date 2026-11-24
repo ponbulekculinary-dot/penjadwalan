@@ -4,22 +4,60 @@
   "type": "module",
   "version": "0.1.0",
   "scripts": {
-    "build": "node build.mjs",
-    "dev": "npm run build && wrangler dev --local",
+    "build": "node scripts/generate-prisma.mjs && next build",
+    "dev": "next dev --hostname 0.0.0.0",
     "db:local": "wrangler d1 migrations apply frame-kamera --local",
     "deploy": "npm run build && wrangler deploy",
     "test": "node scheduler.test.mjs && node api.test.mjs && node swap.test.mjs && node availability.test.mjs && node cash.test.mjs && node rotation.test.mjs && node schedule-lock.test.mjs && node generation-members.test.mjs && node leave-dates.test.mjs",
-    "test:login": "npm run build && node login.test.mjs",
-    "test:review": "npm run build && node review.test.mjs",
+    "test:login": "npm run build:legacy && node login.test.mjs",
+    "test:review": "npm run build:legacy && node review.test.mjs",
     "predeploy": "node scripts/deploy-check.mjs",
-    "test:swap": "npm run build && node swap-browser.test.mjs",
-    "test:availability": "npm run build && node availability-correction-browser.test.mjs"
+    "test:swap": "npm run build:legacy && node swap-browser.test.mjs",
+    "test:availability": "npm run build:legacy && node availability-correction-browser.test.mjs",
+    "build:legacy": "node build.mjs",
+    "dev:legacy": "npm run build && wrangler dev --local",
+    "start": "next start --hostname 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "node scripts/generate-prisma.mjs",
+    "db:migrate": "prisma migrate deploy",
+    "db:postgres": "node scripts/local-postgres.mjs",
+    "postinstall": "node scripts/generate-prisma.mjs",
+    "test:next": "node next-browser.test.mjs && tsx --test next-postgres.test.ts",
+    "db:import": "tsx scripts/import-sqlite-postgres.ts"
   },
   "devDependencies": {
+    "@prisma/internals": "^6.19.3",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "embedded-postgres": "^19.0.0-beta.20",
     "playwright": "1.62.1",
+    "prisma": "^6.19.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
     "wrangler": "4.156.0"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.9",
+    "@prisma/adapter-pg": "^6.19.3",
+    "@prisma/client": "^6.19.3",
+    "@radix-ui/react-dialog": "^1.3.1",
+    "@radix-ui/react-slot": "^1.5.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dotenv": "^18.0.10",
+    "lucide-react": "^1.79.0",
+    "next": "^16.4.6",
+    "next-auth": "^5.0.0-beta.32",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "tailwind-merge": "^3.7.1",
+    "zod": "^4.6.7"
   }
 }
