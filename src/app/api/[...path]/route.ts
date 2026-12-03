@@ -14,6 +14,6 @@ async function handle(request: Request) {
     )
       return Response.json({ error: "Origin tidak valid." }, { status: 403 });
   }
-  return dispatch(request, session.user.id);
+  return dispatch(request, session.user.id, (session as unknown as { passwordVersion: number }).passwordVersion);
 }
 export { handle as GET, handle as POST };

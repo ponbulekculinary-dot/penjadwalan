@@ -2,9 +2,10 @@ import { inputSchemas, scheduleInput } from "./validation";
 import { prisma } from "@/lib/db";
 import { postgresDB } from "./postgres";
 import worker from "../../worker.js";
+import { hashPassword, passwordMatches } from "@/lib/password";
 const json = (error: string, status: number) =>
   Response.json({ error }, { status });
-export async function dispatch(request: Request, member: string) {
+export async function dispatch(request: Request, member: string, passwordVersion?: number) {
   const path = new URL(request.url).pathname;
   // Auth.js owns all session creation and destruction. Legacy session cookies
   // never authenticate these routes.
@@ -48,8 +49,23 @@ export async function dispatch(request: Request, member: string) {
         // Lock before business reads: generation, membership, leave and approval
         // cannot race each other. Existing revision checks remain authoritative.
         await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(740031)");
-        if (!(await tx.user.findUnique({ where: { name: member } })))
+        const account = await tx.user.findUnique({ where: { name: member } });
+        if (!account || (passwordVersion !== undefined && account.password_version !== passwordVersion))
           return json("Silakan login.", 401);
+        if (account.must_change_password && path !== "/api/password")
+          return Response.json({ error: "Ganti password awal sebelum membuka menu lainnya.", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
+        if (path === "/api/password" && request.method === "POST") {
+          const { current, next } = await request.json();
+          if (!passwordMatches(current, account.password_hash))
+            return json("Password saat ini tidak sesuai.", 400);
+          if (next === current || next === "Password123")
+            return json("Password baru harus berbeda dan minimal 8 karakter.", 400);
+          await tx.user.update({ where: { name: member }, data: {
+            password_hash: hashPassword(next), must_change_password: false,
+            password_version: { increment: 1 },
+          } });
+          return Response.json({ ok: true, signInAgain: true });
+        }
         return worker.fetch(request, {
           DB: postgresDB(tx),
           authenticatedMember: member,

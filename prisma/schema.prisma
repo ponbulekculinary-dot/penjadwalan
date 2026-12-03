@@ -10,6 +10,8 @@ datasource db {
 model User {
   name String @id
   password_hash String?
+  must_change_password Boolean @default(false)
+  password_version Int @default(0)
   schedule_active Int @default(1)
   @@map("users")
 }

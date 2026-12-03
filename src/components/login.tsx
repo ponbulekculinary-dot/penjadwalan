@@ -83,8 +83,7 @@ export function Login() {
             {isSubmitting ? "Menghubungkan…" : "Masuk"}
           </Button>
           <p className="text-xs text-slate-500">
-            Gunakan akun yang diberikan pengelola. Data demo tidak menjadi akun
-            produksi.
+            Gunakan nama anggota sebagai username. Password awal Password123 wajib diganti setelah login pertama.
           </p>
         </form>
       </section>

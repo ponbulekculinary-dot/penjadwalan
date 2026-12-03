@@ -15,7 +15,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: { username: {}, password: {} },
       async authorize(input) {
         const parsed = credentials.safeParse(input);
-        if (!parsed.success || parsed.data.password === "Password123")
+        if (!parsed.success)
           return null;
         const user = await prisma.user.findUnique({
           where: { name: parsed.data.username.toUpperCase() },
@@ -29,21 +29,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           !user?.password_hash
         )
           return null;
-        return { id: user.name, name: user.name };
+        if (parsed.data.password === "Password123" && !user.must_change_password)
+          return null;
+        return { id: user.name, name: user.name, passwordVersion: user.password_version };
       },
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
         token.loginId = crypto.randomUUID();
+        token.passwordVersion = (user as typeof user & { passwordVersion: number }).passwordVersion;
       }
+      const current = await prisma.user.findUnique({ where: { name: token.sub! } });
+      if (!current?.password_hash || current.password_version !== (token.passwordVersion ?? 0))
+        return null;
       return token;
     },
     session({ session, token }) {
       if (session.user) session.user.id = token.sub!;
-      Object.assign(session, { loginId: token.loginId });
+      Object.assign(session, { loginId: token.loginId, passwordVersion: token.passwordVersion ?? 0 });
       return session;
     },
   },
