@@ -1,8 +1,7 @@
-name: Deploy existing Netlify site
+name: Deploy legacy Netlify site manually
 
 on:
-  push:
-    branches: [main]
+  # Next.js now targets Vercel; preserve the legacy site until an explicit manual deploy.
   workflow_dispatch:
 
 permissions:
@@ -45,7 +44,7 @@ jobs:
 
       - run: npm ci
       - run: node --test scripts/verify-netlify.test.mjs
-      - run: npm run build
+      - run: npm run build:legacy
       - name: Stamp built HTML
         run: node scripts/stamp-netlify.mjs
       - name: Verify publish directory

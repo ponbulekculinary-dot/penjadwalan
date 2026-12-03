@@ -1,6 +1,6 @@
 # Next.js migration preview
 
-Feature branch only. Existing Netlify workflow and production configuration are unchanged. Do not merge this branch to main: its default build is now Next.js and the legacy Netlify publish workflow is intentionally not a Vercel deployment.
+Feature branch only. Netlify production remains unchanged. Its legacy workflow is now manual-only and uses build:legacy, so merging Next.js does not deploy stale static assets. Do not merge this branch to main: its default build is now Next.js and the legacy Netlify publish workflow is intentionally not a Vercel deployment.
 
 Stack: Next.js 16.4.6 / React 19 / TypeScript / Tailwind 4 / locally maintained shadcn-style primitives (Radix Slot/CVA) / Auth.js 5 beta.32 Credentials / Prisma 6.19.3 client engine + PostgreSQL adapter / Zod / React Hook Form. Auth.js is explicitly a beta dependency. Original PBKDF2-SHA256 (310000 rounds) hashes remain compatible. Original user primary keys are preserved; no production passwords are seeded/reset.
 
