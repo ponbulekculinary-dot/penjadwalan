@@ -23,6 +23,7 @@
     "db:postgres": "node scripts/local-postgres.mjs",
     "postinstall": "node scripts/generate-prisma.mjs",
     "test:next": "node next-browser.test.mjs && tsx --test next-postgres.test.ts",
+    "test:initial-password": "node scripts/check-initial-password.mjs",
     "db:import": "tsx scripts/import-sqlite-postgres.ts"
   },
   "devDependencies": {

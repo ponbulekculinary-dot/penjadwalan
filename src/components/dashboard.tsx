@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { PasswordForm } from "./password-form";
 import { AvailabilityForm } from "./availability-form";
 import {
   SERVICE_RULES,
@@ -1270,61 +1271,6 @@ export function Modal({
   );
 }
 
-const passwordSchema = z.object({
-  current: z.string().min(1),
-  next: z
-    .string()
-    .min(8)
-    .max(256)
-    .refine((x) => x !== "Password123", "Gunakan password pribadi"),
-});
 function Account({ member }: { member: string }) {
-  const [message, setMessage] = useState("");
-  const {
-    register,
-    handleSubmit,
-    formState: { isSubmitting, errors },
-  } = useForm<z.infer<typeof passwordSchema>>({
-    resolver: zodResolver(passwordSchema),
-  });
-  return (
-    <Card>
-      <h2 className="text-lg font-bold">Akun · {member}</h2>
-      <form
-        className="mt-5 max-w-md space-y-4"
-        onSubmit={handleSubmit(async (d) => {
-          try {
-            await api("password", d);
-            setMessage("Password berhasil diperbarui.");
-          } catch (e) {
-            setMessage((e as Error).message);
-          }
-        })}
-      >
-        <label className="block">
-          Password saat ini
-          <Input
-            type="password"
-            autoComplete="current-password"
-            {...register("current")}
-          />
-        </label>
-        <label className="block">
-          Password baru
-          <Input
-            type="password"
-            autoComplete="new-password"
-            {...register("next")}
-          />
-        </label>
-        {errors.next && (
-          <p className="text-sm text-red-600">{errors.next.message}</p>
-        )}
-        <Button disabled={isSubmitting}>Simpan Password</Button>
-        <p role="status" className="text-sm">
-          {message}
-        </p>
-      </form>
-    </Card>
-  );
+  return <Card><PasswordForm member={member} /></Card>;
 }
