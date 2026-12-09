@@ -587,9 +587,23 @@ export function Dashboard({
                 selectedMonth={month}
                 history={schedule.history || []}
                 onSelect={(value: string) => {
+                  const selectedSchedule = (overview.records || []).find(
+                    (record: Data) => record.month === value,
+                  );
                   setMonth(value);
-                  setSource("published");
-                  setTeamTab("review");
+                  setView("team");
+                  setSource(
+                    selectedSchedule?.status === "published"
+                      ? "published"
+                      : "draft",
+                  );
+                  setTeamTab("detail");
+                  setSearch("");
+                  setLocation("");
+                  setService("");
+                  setSelected([]);
+                  setEdit(null);
+                  setPreview(null);
                 }}
                 latestFinalMonth={overview.latestFinalMonth}
                 onNext={(value: string) => {
