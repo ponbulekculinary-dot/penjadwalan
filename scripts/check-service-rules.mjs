@@ -1,0 +1,96 @@
+import EmbeddedPostgres from "embedded-postgres";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes, pbkdf2Sync } from "node:crypto";
+import { spawn } from "node:child_process";
+const password = randomBytes(24).toString("hex");
+const cluster = new EmbeddedPostgres({
+  databaseDir: mkdtempSync(join(tmpdir(), "kamera-services-")),
+  user: "frame",
+  password,
+  port: 55435,
+  persistent: false,
+  autoRehydrateSymlinks: true,
+  onLog: () => {},
+  onError: () => {},
+});
+let server;
+const run = (args, env) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { env, stdio: "inherit" });
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0
+        ? resolve()
+        : reject(Error("Integration check failed: " + code)),
+    );
+  });
+try {
+  await cluster.initialise();
+  await cluster.start();
+  await cluster.createDatabase("frame");
+  const connection = `postgresql://frame:${password}@localhost:55435/frame`;
+  const env = {
+    ...process.env,
+    DATABASE_URL: connection,
+    DIRECT_URL: connection,
+    AUTH_SECRET: randomBytes(32).toString("base64"),
+    AUTH_URL: "http://localhost:3091",
+    AUTH_TRUST_HOST: "true",
+    FRAME_SERVICE_RULES_POSTGRES: "yes",
+    FRAME_LOCAL_PREVIEW: "yes",
+  };
+  const db = cluster.getPgClient("frame");
+  await db.connect();
+  for (const dir of readdirSync("prisma/migrations")
+    .filter((x) => /^\d/.test(x))
+    .sort())
+    await db.query(
+      readFileSync(`prisma/migrations/${dir}/migration.sql`, "utf8"),
+    );
+  const salt = randomBytes(16);
+  const hash =
+    salt.toString("hex") +
+    ":" +
+    pbkdf2Sync("LocalServiceRules!2026", salt, 310000, 32, "sha256").toString(
+      "hex",
+    );
+  await db.query(
+    "UPDATE users SET password_hash=$1,must_change_password=false",
+    [hash],
+  );
+  await db.end();
+  await run(
+    [
+      "node_modules/tsx/dist/cli.mjs",
+      "--test",
+      "service-rules-postgres.test.ts",
+    ],
+    env,
+  );
+  if (process.argv.includes("--preview")) {
+    server = spawn(
+      process.execPath,
+      [
+        "node_modules/next/dist/bin/next",
+        "start",
+        "-p",
+        "3091",
+        "--hostname",
+        "127.0.0.1",
+      ],
+      { env, stdio: "inherit" },
+    );
+    console.log(
+      "ISOLATED QA PREVIEW: http://localhost:3091 | fixture account AYU | fixture password LocalServiceRules!2026 | no production records",
+    );
+    await new Promise((resolve) => {
+      for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, resolve);
+      server.once("exit", resolve);
+    });
+  }
+} finally {
+  if (server) server.kill("SIGTERM");
+  await cluster.stop();
+}

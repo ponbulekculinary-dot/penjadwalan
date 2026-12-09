@@ -1,4 +1,5 @@
 import {normalizedServices,selectedServices} from './availability.js';
+import {saveServiceRules} from './service-rules.js';
 import {scheduleView, swapAssignments, rotateAssignments} from './schedule-view.js';
 import {generate, summary, validateAssignment, isUnavailable, MEMBER_ROLES} from './scheduler.js';
 
@@ -231,6 +232,7 @@ async function handleApi(request, env) {
     if(!result.meta.changes)return fail(409,'Jadwal atau ketersediaan berubah. Muat ulang sebelum melanjutkan.');
     return json({status,revision:data.revision+1});
   }
+  if(path==='/api/service-rules')return saveServiceRules(data,member,env.DB);
   if(path==='/api/leave-dates'){
     if(!Array.isArray(data.dates)||!data.dates.length||data.dates.length>31||data.dates.some(x=>!validDay(x))||new Set(data.dates).size!==data.dates.length)return fail(400,'Pilih 1–31 tanggal berbeda yang valid.');
     const blocked=[];for(const date of data.dates)if(await env.DB.prepare('SELECT month FROM schedule_month_locks WHERE month=?').bind(date.slice(0,7)).first())blocked.push(date);

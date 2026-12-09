@@ -24,7 +24,8 @@
     "postinstall": "node scripts/generate-prisma.mjs",
     "test:next": "node next-browser.test.mjs && tsx --test next-postgres.test.ts",
     "test:initial-password": "node scripts/check-initial-password.mjs",
-    "db:import": "tsx scripts/import-sqlite-postgres.ts"
+    "db:import": "tsx scripts/import-sqlite-postgres.ts",
+    "test:service-rules": "node service-rules.test.mjs && node scripts/check-service-rules.mjs"
   },
   "devDependencies": {
     "@prisma/internals": "^6.19.3",

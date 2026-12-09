@@ -1,38 +1,34 @@
 "use client";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { CalendarDays, ClipboardList, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { api, Card, Modal } from "./dashboard";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { SERVICE_RULES } from "@/lib/scheduler";
-const schema = z.object({
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
-  location: z.string(),
-  service: z.string(),
-  status: z.enum(["yes", "limited", "no"]),
-});
-const requestSchema = z.object({
-  type: z.enum([
-    "day",
-    "month_off",
-    "month_services",
-    "exchange",
-    "preference",
-  ]),
-  note: z.string().max(500),
-  date: z.string(),
-  month: z.string(),
-});
 type Data = Record<string, any>;
-const all = SERVICE_RULES.map((x) => ({
-  location: x.location,
-  service: x.service,
-}));
+type Period = "month" | "week" | "session";
 const key = (x: { location: string; service: string }) =>
   x.location + "|" + x.service;
+const monthNow = () => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  return (
+    parts.find((x) => x.type === "year")!.value +
+    "-" +
+    parts.find((x) => x.type === "month")!.value
+  );
+};
+const sunday = (day: string) => new Date(day + "T12:00:00Z").getUTCDay() === 0;
+const dateText = (day: string) =>
+  new Date(day + "T12:00:00Z").toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
 export function AvailabilityForm({
   data,
   exchanges,
@@ -42,394 +38,316 @@ export function AvailabilityForm({
   exchanges: Data;
   reload: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState("availability"),
-    [selected, setSelected] = useState<string[]>([]),
-    [dates, setDates] = useState<string[]>([]),
-    [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
-    [lock, setLock] = useState(""),
-    [blocked, setBlocked] = useState<string[]>([]);
-  const todayMonth = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date());
-  const monthDefault = /^\d{4}-\d{2}$/.test(todayMonth)
-    ? todayMonth
-    : todayMonth.split("/").reverse().join("-");
-  const form = useForm<z.infer<typeof schema>>({
-      resolver: zodResolver(schema),
-      defaultValues: {
-        month: monthDefault,
-        location: "",
-        service: "",
-        status: "yes",
-      },
-    }),
-    request = useForm<z.infer<typeof requestSchema>>({
-      resolver: zodResolver(requestSchema),
-      defaultValues: { type: "day", note: "", date: "", month: monthDefault },
-    });
-  const status = form.watch("status"),
-    loc = form.watch("location"),
-    type = request.watch("type");
-  function check(month: string) {
-    if (exchanges.lockedMonths.includes(month)) {
-      setLock(month);
-      return true;
-    }
-    return false;
-  }
+  const [kind, setKind] = useState("services");
+  const [period, setPeriod] = useState<Period>("month");
+  const [intent, setIntent] = useState("only");
+  const [month, setMonth] = useState(monthNow);
+  const [location, setLocation] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [date, setDate] = useState("");
+  const [dates, setDates] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [lock, setLock] = useState("");
+  const [blocked, setBlocked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const monthly =
+    kind === "month_off" || (kind === "services" && period === "month");
+  const multiple = kind === "day" || (kind === "services" && period === "week");
+  const visible = SERVICE_RULES.filter(
+    (x) => !location || x.location === location,
+  );
+  const groups = ["Tamsir", "MOI"].filter((x) => !location || x === location);
   function fail(e: any) {
     setError(e.message);
     if (e.code === "SCHEDULE_MONTH_LOCKED") {
-      setLock(e.month || form.getValues("month"));
+      setLock(e.month || month);
       setBlocked(e.blockedDates || []);
     }
   }
-  const choices = (
-    <div className="mt-3 space-y-3 rounded-xl bg-blue-50 p-3">
-      {["MOI", "Tamsir"].map((location) => (
-        <fieldset key={location}>
-          <legend className="mb-2 font-semibold">{location}</legend>
-          <div className="flex flex-wrap gap-2">
-            {SERVICE_RULES.filter((x) => x.location === location).map((x) => (
-              <label
-                key={key(x)}
-                className="flex items-center gap-2 rounded-lg border border-blue-100 bg-white p-2"
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(key(x))}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, key(x)]
-                        : selected.filter((s) => s !== key(x)),
-                    )
-                  }
-                />
-                {x.service}{" "}
-                <small className="text-slate-500">
-                  {String(Math.floor(x.start / 60)).padStart(2, "0")}:
-                  {String(x.start % 60).padStart(2, "0")}
-                </small>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-    </div>
-  );
-  async function monthly(
-    month: string,
-    services: Array<{ location: string; service: string }>,
-    note = "",
-  ) {
-    const existing = (data.leaves || []).find(
-      (x: Data) => x.kind === "month_services" && x.month === month,
-    );
-    await api("availability", {
-      kind: "month_services",
-      month,
-      services,
-      note,
-      ...(existing ? { id: existing.id } : {}),
-    });
+  function addDate() {
+    if (!date) {
+      setError("Pilih tanggal terlebih dahulu.");
+      return;
+    }
+    if (kind === "services" && period === "week" && !sunday(date)) {
+      setError("Pilih tanggal hari Minggu.");
+      return;
+    }
+    setDates([...new Set([...dates, date])].sort());
+    setDate("");
+    setError("");
+  }
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const picked = [
+        ...new Set([...(multiple ? dates : []), ...(date ? [date] : [])]),
+      ].sort();
+      if (!monthly && !picked.length) throw Error("Pilih tanggal pengajuan.");
+      const months = monthly ? [month] : picked.map((x) => x.slice(0, 7));
+      const locked = months.find((x) =>
+        (exchanges.lockedMonths || []).includes(x),
+      );
+      if (kind !== "exchange" && locked) {
+        setLock(locked);
+        return;
+      }
+      if (kind === "services") {
+        const services = visible
+          .filter((x) => selected.includes(key(x)))
+          .map(({ location, service }) => ({ location, service }));
+        if (!services.length)
+          throw Error("Pilih minimal satu sesi di lokasi yang dipilih.");
+        if (period === "week" && picked.some((x) => !sunday(x)))
+          throw Error("Per Minggu hanya untuk tanggal hari Minggu.");
+        await api("service-rules", {
+          period,
+          intent,
+          location,
+          services,
+          note,
+          ...(monthly ? { month } : { dates: picked }),
+        });
+        setMessage(
+          intent === "prefer"
+            ? "Preferensi tersimpan untuk seluruh tanggal dan sesi yang dipilih. Penugasan akan diusahakan dan tetap mengikuti approval Evan."
+            : "Ketersediaan tersimpan. Batas sesi berlaku pada seluruh periode yang dipilih.",
+        );
+      } else if (kind === "day") {
+        await api("leave-dates", { dates: picked, note });
+        setMessage("Seluruh tanggal izin tersimpan.");
+      } else if (kind === "month_off") {
+        await api("availability", { kind: "month_off", month, note });
+        setMessage("OFF satu bulan tersimpan.");
+      } else {
+        if (!note.trim()) throw Error("Isi rekan dan rincian pertukaran.");
+        await api("exchanges", { date: picked[0], note });
+        setMessage(
+          "Request tukar tersimpan. Jadwal resmi mengikuti approval Evan.",
+        );
+      }
+      setDates([]);
+      setDate("");
+      setNote("");
+      await reload();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <>
-      <section className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 p-2 shadow-sm">
-        <div
-          role="tablist"
-          className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-blue-100 bg-white p-1.5"
-        >
-          <Button
-            role="tab"
-            aria-selected={tab === "availability"}
-            variant={tab === "availability" ? "default" : "ghost"}
-            onClick={() => setTab("availability")}
-          >
-            <CalendarDays size={18} /> Ketersediaan
-          </Button>
-          <Button
-            role="tab"
-            aria-selected={tab === "request"}
-            variant={tab === "request" ? "default" : "ghost"}
-            onClick={() => setTab("request")}
-          >
-            <ClipboardList size={18} /> Izin / Request
-          </Button>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <section
-            className={
-              (tab !== "availability" ? "hidden md:flex " : "") +
-              "flex flex-col rounded-2xl border border-blue-100 bg-white/60 p-4"
-            }
-          >
-            <p className="mb-4 text-sm">
-              Atur ketersediaan Anda untuk penugasan.
-            </p>
-            <form
-              className="flex flex-1 flex-col gap-3"
-              onSubmit={form.handleSubmit(async (values) => {
+      <Card className="mx-auto max-w-3xl">
+        <h2 className="text-lg font-bold">Ketersediaan, Izin & Preferensi</h2>
+        <p className="mt-2 text-sm text-slate-500">
+          Pilih jenis pengajuan dan periode dalam satu form.
+        </p>
+        <form className="mt-5 space-y-4" onSubmit={submit}>
+          <label className="block space-y-2">
+            Jenis Pengajuan
+            <select
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value);
+                setDates([]);
+                setDate("");
                 setError("");
                 setMessage("");
-                if (check(values.month)) return;
-                try {
-                  const scope = all.filter(
-                    (x) =>
-                      (!values.location || x.location === values.location) &&
-                      (!values.service || x.service === values.service),
-                  );
-                  const services =
-                    values.status === "limited"
-                      ? all.filter((x) => selected.includes(key(x)))
-                      : values.status === "yes"
-                        ? scope
-                        : all.filter(
-                            (x) => !scope.some((s) => key(x) === key(s)),
-                          );
-                  if (!services.length && values.status === "limited")
-                    throw Error("Pilih minimal satu ibadah.");
-                  if (!services.length)
-                    await api("availability", {
-                      kind: "month_off",
-                      month: values.month,
-                    });
-                  else await monthly(values.month, services);
-                  await reload();
-                  setMessage("Ketersediaan tersimpan.");
-                } catch (e) {
-                  fail(e);
-                }
-              }, () => setError("Periksa bulan dan isian form sebelum menyimpan."))}
+              }}
             >
-              <label className="block">
-                Bulan
+              <option value="services">Pilihan Ibadah</option>
+              <option value="day">Izin Seharian</option>
+              <option value="month_off">OFF Satu Bulan</option>
+              <option value="exchange">Request Tukar Jadwal</option>
+            </select>
+          </label>
+          {kind === "services" && (
+            <>
+              <label className="block space-y-2">
+                Jenis Pilihan
+                <select
+                  value={intent}
+                  onChange={(e) => setIntent(e.target.value)}
+                >
+                  <option value="only">Hanya bisa sesi yang dipilih</option>
+                  <option value="prefer">
+                    Utamakan sesi yang dipilih (preferensi)
+                  </option>
+                  <option value="unavailable">
+                    Tidak bisa sesi yang dipilih
+                  </option>
+                </select>
+              </label>
+              <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
+                {intent === "only"
+                  ? "Batas wajib: kamu hanya dapat dijadwalkan di lokasi dan sesi yang dipilih. Izin dan batasan lain tetap berlaku."
+                  : intent === "prefer"
+                    ? "Preferensi akan diusahakan. Kamu tetap dapat dijadwalkan di sesi lain yang sesuai ketersediaan."
+                    : "Kamu tidak dapat dijadwalkan di sesi yang dipilih; sesi lain tetap mengikuti ketersediaanmu."}
+              </p>
+              <label className="block space-y-2">
+                Periode
+                <select
+                  value={period}
+                  onChange={(e) => {
+                    const next = e.target.value as Period;
+                    setPeriod(next);
+                    setDates([]);
+                    setDate("");
+                    if (next === "session") setSelected(selected.slice(0, 1));
+                    setError("");
+                  }}
+                >
+                  <option value="month">Per Bulan</option>
+                  <option value="week">
+                    Per Minggu (pilih tanggal Minggu)
+                  </option>
+                  <option value="session">
+                    Per Sesi (satu tanggal dan satu sesi)
+                  </option>
+                </select>
+              </label>
+            </>
+          )}
+          {monthly ? (
+            <label className="block space-y-2">
+              Bulan
+              <Input
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+                required
+              />
+            </label>
+          ) : (
+            <div className="space-y-3">
+              <label className="block space-y-2">
+                {kind === "day"
+                  ? "Tanggal Izin"
+                  : kind === "exchange"
+                    ? "Tanggal Tukar"
+                    : period === "week"
+                      ? "Tanggal Minggu"
+                      : "Tanggal Ibadah"}
                 <Input
-                  type="month"
-                  {...form.register("month", {
-                    onChange: (e) => check(e.target.value),
-                  })}
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required={!multiple || !dates.length}
                 />
               </label>
-              <label className="block">
-                Lokasi Ibadah
-                <select {...form.register("location",{onChange:()=>form.setValue("service","")})}>
-                  <option value="">Semua Lokasi</option>
-                  <option>MOI</option>
-                  <option>Tamsir</option>
-                </select>
-              </label>
-              <label className="block">
-                Sesi Ibadah
-                <select {...form.register("service")}>
-                  <option value="">Semua Sesi</option>
-                  {[
-                    ...new Set(
-                      SERVICE_RULES.filter(
-                        (x) => !loc || x.location === loc,
-                      ).map((x) => x.service),
-                    ),
-                  ].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-              <fieldset>
-                <legend className="mb-2 text-sm">Ketersediaan</legend>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    ["yes", "Bisa"],
-                    ["limited", "Terbatas"],
-                    ["no", "Tidak Bisa"],
-                  ].map(([v, l]) => (
-                    <label
-                      key={v}
-                      className={
-                        "cursor-pointer rounded-xl border p-2 text-center text-sm " +
-                        (status === v
-                          ? v === "yes"
-                            ? "border-green-200 bg-green-100 text-green-800"
-                            : "border-blue-500 bg-blue-50 text-blue-700"
-                          : "border-slate-200 bg-white")
-                      }
-                    >
-                      <input
-                        className="sr-only"
-                        type="radio"
-                        value={v}
-                        {...form.register("status")}
-                      />
-                      {l}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {status === "limited" && choices}
-              <Button className="mt-auto w-full" disabled={form.formState.isSubmitting}>
-                Simpan Ketersediaan
-              </Button>
-            </form>
-          </section>
-          <section
-            className={
-              (tab !== "request" ? "hidden md:flex " : "") +
-              "flex flex-col rounded-2xl border border-blue-100 bg-white/60 p-4"
-            }
-          >
-            <p className="mb-4 text-sm">Ajukan izin / request penugasan.</p>
-            <form
-              className="flex flex-1 flex-col gap-3"
-              onSubmit={request.handleSubmit(async (values) => {
-                setError("");
-                setMessage("");
-                try {
-                  const picked = [
-                    ...new Set([
-                      ...dates,
-                      ...(values.date ? [values.date] : []),
-                    ]),
-                  ];
-                  if (values.type === "day") {
-                    if (!picked.length) throw Error("Tambahkan tanggal izin.");
-                    await api("leave-dates", {
-                      dates: picked,
-                      note: values.note,
-                    });
-                  } else if (values.type === "month_off") {
-                    await api("availability", {
-                      kind: "month_off",
-                      month: values.month,
-                      note: values.note,
-                    });
-                  } else if (values.type === "month_services") {
-                    if (!selected.length)
-                      throw Error("Pilih minimal satu ibadah.");
-                    await monthly(
-                      values.month,
-                      all.filter((x) => selected.includes(key(x))),
-                      values.note,
-                    );
-                  } else {
-                    if (picked.length !== 1)
-                      throw Error("Pilih satu tanggal untuk request ini.");
-                    if (values.type === "exchange") {
-                      if (!values.note.trim())
-                        throw Error("Isi rekan dan rincian pertukaran.");
-                      await api("exchanges", {
-                        date: picked[0],
-                        note: values.note,
-                      });
-                    } else {
-                      if (selected.length !== 1)
-                        throw Error("Pilih satu ibadah yang diinginkan.");
-                      const [location, service] = selected[0].split("|");
-                      await api("request", {
-                        date: picked[0],
-                        location,
-                        service,
-                        note: values.note,
-                      });
-                    }
-                  }
-                  setDates([]);
-                  request.setValue("date", "");
-                  request.setValue("note", "");
-                  await reload();
-                  setMessage(
-                    "Request tersimpan. Jadwal resmi mengikuti approval Evan.",
-                  );
-                } catch (e) {
-                  fail(e);
-                }
-              }, () => setError("Periksa bulan dan isian form sebelum menyimpan."))}
-            >
-              <label className="block">
-                Jenis Request
-                <select {...request.register("type")}>
-                  <option value="day">Izin Seharian</option>
-                  <option value="month_off">OFF Satu Bulan</option>
-                  <option value="month_services">
-                    Hanya Bisa Ibadah Tertentu
-                  </option>
-                  <option value="exchange">Request Tukar Jadwal</option>
-                  <option value="preference">Preferensi Ibadah</option>
-                </select>
-              </label>
-              {["month_off", "month_services"].includes(type) ? (
-                <label className="block">
-                  Bulan
-                  <Input
-                    type="month"
-                    {...request.register("month", {
-                      onChange: (e) => check(e.target.value),
-                    })}
-                  />
-                </label>
-              ) : (
-                <div>
-                  <label className="block">
-                    Tanggal Izin
-                    <Input
-                      type="date"
-                      {...request.register("date", {
-                        onChange: (e) => {
-                          if (type !== "exchange")
-                            check(e.target.value.slice(0, 7));
-                        },
-                      })}
-                    />
-                  </label>
-                  <div className="my-2 flex flex-wrap gap-2">
-                    {dates.map((d) => (
+              {multiple && (
+                <>
+                  <p className="text-sm text-slate-500">
+                    {kind === "services"
+                      ? "Pilih satu atau beberapa tanggal Minggu. Semua sesi terpilih berlaku untuk setiap tanggal tersebut."
+                      : "Tambahkan satu atau beberapa tanggal izin."}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {dates.map((day) => (
                       <Button
-                        key={d}
                         type="button"
                         variant="outline"
-                        onClick={() => setDates(dates.filter((x) => x !== d))}
+                        key={day}
+                        aria-label={"Hapus tanggal " + day}
+                        onClick={() => setDates(dates.filter((x) => x !== day))}
                       >
-                        {d}
-                        <X size={12} />
+                        {dateText(day)}
+                        <X size={14} />
                       </Button>
                     ))}
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      const date = request.getValues("date");
-                      if (date && !dates.includes(date)) {
-                        setDates([...dates, date].sort());
-                        request.setValue("date", "");
-                      }
-                    }}
-                  >
-                    <Plus size={16} /> Tambah Tanggal
+                  <Button type="button" variant="outline" onClick={addDate}>
+                    <Plus size={16} />
+                    Tambah Tanggal
                   </Button>
-                </div>
+                </>
               )}
-              {["month_services", "preference"].includes(type) && choices}
-              <label className="block">
-                Catatan (opsional)
-                <textarea
-                  {...request.register("note")}
-                  maxLength={500}
-                  rows={3}
-                />
+            </div>
+          )}
+          {kind === "services" && (
+            <>
+              <label className="block space-y-2">
+                Lokasi Ibadah
+                <select
+                  value={location}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setLocation(next);
+                    setSelected(
+                      selected.filter((x) => !next || x.startsWith(next + "|")),
+                    );
+                  }}
+                >
+                  <option value="">Semua Lokasi</option>
+                  <option>Tamsir</option>
+                  <option>MOI</option>
+                </select>
               </label>
-              <Button
-                className="mt-auto w-full"
-                disabled={request.formState.isSubmitting}
-              >
-                Ajukan Request
-              </Button>
-            </form>
-          </section>
-        </div>
-      </section>
+              <div className="space-y-4 rounded-xl bg-blue-50 p-4">
+                {groups.map((group) => (
+                  <fieldset key={group}>
+                    <legend className="mb-2 font-semibold">{group}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {visible
+                        .filter((x) => x.location === group)
+                        .map((rule) => (
+                          <label
+                            key={key(rule)}
+                            className="flex cursor-pointer items-center gap-2 rounded-lg border border-blue-100 bg-white p-3"
+                          >
+                            <input
+                              type={period === "session" ? "radio" : "checkbox"}
+                              name={period === "session" ? "ibadah" : undefined}
+                              aria-label={group + " " + rule.service}
+                              checked={selected.includes(key(rule))}
+                              onChange={(e) =>
+                                setSelected(
+                                  period === "session"
+                                    ? [key(rule)]
+                                    : e.target.checked
+                                      ? [...selected, key(rule)]
+                                      : selected.filter((x) => x !== key(rule)),
+                                )
+                              }
+                            />
+                            {rule.service}
+                            <span className="text-xs text-slate-500">
+                              {String(Math.floor(rule.start / 60)).padStart(
+                                2,
+                                "0",
+                              )}
+                              :{String(rule.start % 60).padStart(2, "0")}
+                            </span>
+                          </label>
+                        ))}
+                    </div>
+                  </fieldset>
+                ))}
+              </div>
+            </>
+          )}
+          <label className="block space-y-2">
+            {kind === "exchange" ? "Rincian pertukaran" : "Catatan (opsional)"}
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              required={kind === "exchange"}
+            />
+          </label>
+          <Button className="w-full" disabled={busy}>
+            {busy ? "Menyimpan…" : "Simpan Pengajuan"}
+          </Button>
+        </form>
+      </Card>
       {error && (
         <p
           role="alert"
@@ -445,37 +363,55 @@ export function AvailabilityForm({
       )}
       <h2 className="my-5 text-lg font-bold">Riwayat Ketersediaan & Izin</h2>
       <Card>
-        {(data.leaves || []).map((x: Data) => (
+        {!(data.leaves || []).length &&
+          !(data.requests || []).length &&
+          !(exchanges.records || []).length && (
+            <p className="text-sm text-slate-500">Belum ada pengajuan.</p>
+          )}
+        {(data.leaves || []).map((entry: Data) => (
           <div
-            key={x.id}
+            key={entry.id}
             className="flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm"
           >
             <div>
-              <b>{x.day || x.month}</b> ·{" "}
-              {x.kind === "day"
+              <b>{entry.day ? dateText(entry.day) : entry.month}</b> ·{" "}
+              {entry.kind === "day"
                 ? "Izin Seharian"
-                : x.kind === "month_off"
+                : entry.kind === "month_off"
                   ? "OFF Satu Bulan"
                   : "Hanya Bisa Ibadah Tertentu"}{" "}
               · Tercatat
-              {x.services_json && x.services_json !== "[]" && (
+              {entry.services_json && entry.services_json !== "[]" && (
                 <p className="mt-1 text-slate-500">
-                  {JSON.parse(x.services_json)
-                    .map((s: Data) => s.location + " " + s.service)
+                  {JSON.parse(entry.services_json)
+                    .map((x: Data) => x.location + " " + x.service)
                     .join(", ")}
                 </p>
               )}
-              {x.note && <p>{x.note}</p>}
+              {entry.note && <p>{entry.note}</p>}
             </div>
             <div className="flex gap-2">
-              {x.kind === "month_services" && (
+              {["month_services", "day_services"].includes(entry.kind) && (
                 <Button
                   variant="outline"
                   onClick={() => {
-                    setTab("request");
-                    request.setValue("type", "month_services");
-                    request.setValue("month", x.month);
-                    setSelected(JSON.parse(x.services_json).map(key));
+                    setKind("services");
+                    setIntent("only");
+                    setPeriod(
+                      entry.kind === "month_services"
+                        ? "month"
+                        : sunday(entry.day)
+                          ? "week"
+                          : "session",
+                    );
+                    setMonth(entry.month || entry.day.slice(0, 7));
+                    setDates(entry.day && sunday(entry.day) ? [entry.day] : []);
+                    setDate(entry.day && !sunday(entry.day) ? entry.day : "");
+                    setLocation("");
+                    setSelected(JSON.parse(entry.services_json).map(key));
+                    setNote(entry.note || "");
+                    setError("");
+                    setMessage("");
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 >
@@ -486,7 +422,7 @@ export function AvailabilityForm({
                 variant="outline"
                 onClick={async () => {
                   try {
-                    await api("delete", { kind: "availability", id: x.id });
+                    await api("delete", { kind: "availability", id: entry.id });
                     await reload();
                   } catch (e) {
                     fail(e);
@@ -498,20 +434,20 @@ export function AvailabilityForm({
             </div>
           </div>
         ))}
-        {(data.requests || []).map((x: Data) => (
+        {(data.requests || []).map((entry: Data) => (
           <div
-            key={"r" + x.id}
+            key={"r" + entry.id}
             className="flex justify-between gap-3 border-b py-3 text-sm"
           >
             <p>
-              {x.day} · {x.location} {x.service} · Preferensi diusahakan ·{" "}
-              {x.note}
+              {dateText(entry.day)} · {entry.location} {entry.service} ·
+              Preferensi diusahakan · {entry.note}
             </p>
             <Button
               variant="outline"
               onClick={async () => {
                 try {
-                  await api("delete", { kind: "request", id: x.id });
+                  await api("delete", { kind: "request", id: entry.id });
                   await reload();
                 } catch (e) {
                   fail(e);
@@ -523,31 +459,24 @@ export function AvailabilityForm({
           </div>
         ))}
         {(exchanges.records || [])
-          .filter((x: Data) => x.member === data.user)
-          .map((x: Data) => (
-            <p key={"e" + x.id} className="border-b py-3 text-sm">
-              {x.day} · Request Tukar · {x.note} · Tercatat
+          .filter((entry: Data) => entry.member === data.user)
+          .map((entry: Data) => (
+            <p key={"e" + entry.id} className="border-b py-3 text-sm">
+              {dateText(entry.day)} · Request Tukar · {entry.note} · Tercatat
             </p>
           ))}
       </Card>
       {lock && (
         <Modal title="Jadwal Sudah Dibuat" close={() => setLock("")}>
           <p>
-            Jadwal untuk bulan{" "}
-            {new Date(lock + "-01T12:00:00").toLocaleDateString("id-ID", {
-              month: "long",
-              year: "numeric",
-            })}{" "}
-            sudah dibuat. Anda tidak dapat lagi mengajukan izin atau mengubah
-            ketersediaan untuk periode tersebut.
-          </p>
-          <p className="my-4">
-            Jika berhalangan hadir, silakan mencari anggota lain yang bersedia
-            bertukar jadwal, lalu ajukan permintaan perubahan jadwal kepada
-            Emen.
+            Jadwal bulan {lock} sudah dibuat. Izin, ketersediaan, dan preferensi
+            untuk periode ini dikunci. Jika berhalangan, ajukan request tukar
+            kepada Emen.
           </p>
           {!!blocked.length && (
-            <p className="mb-4">Tanggal diblokir: {blocked.join(", ")}</p>
+            <p className="my-4">
+              Tanggal dikunci: {blocked.map(dateText).join(", ")}
+            </p>
           )}
           <Button onClick={() => setLock("")}>Mengerti</Button>
         </Modal>

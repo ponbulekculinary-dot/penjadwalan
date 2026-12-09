@@ -91,17 +91,17 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
       .getByRole("button", { name: "Ketersediaan & Izin", exact: true })
       .click();
     await p.screenshot({ path: out + "/availability.png", fullPage: true });
-    await p.getByRole("tab", { name: "Izin / Request", exact: true }).click();
+    await p.getByRole("combobox", { name: "Jenis Pengajuan", exact: true }).selectOption("day");
     await p.getByLabel("Tanggal Izin", { exact: true }).fill("2026-12-13");
     await p
       .getByRole("button", { name: "Tambah Tanggal", exact: true })
       .click();
     await p
-      .getByRole("button", { name: "Ajukan Request", exact: true })
+      .getByRole("button", { name: "Simpan Pengajuan", exact: true })
       .click();
     await p
       .getByRole("status")
-      .filter({ hasText: "Request tersimpan" })
+      .filter({ hasText: "Seluruh tanggal izin tersimpan" })
       .waitFor();
     assert.ok(
       (await call("state")).body.leaves.some((x) => x.day === "2026-12-13"),
