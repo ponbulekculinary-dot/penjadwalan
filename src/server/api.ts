@@ -1,3 +1,4 @@
+import { sundays, SERVICE_RULES } from "@/lib/scheduler";
 import { inputSchemas, scheduleInput } from "./validation";
 import { prisma } from "@/lib/db";
 import { postgresDB } from "./postgres";
@@ -93,6 +94,73 @@ export async function dispatch(
           });
           return Response.json({ ok: true, signInAgain: true });
         }
+        if (
+          path === "/api/availability-submission" &&
+          request.method === "POST"
+        ) {
+          const value = await request.json();
+          if (value.kind === "weekly") {
+            const dates = value.rules.map((r: any) => r.date);
+            if (
+              new Set(dates).size !== dates.length ||
+              dates.some((d: string) => !sundays(value.month).includes(d)) ||
+              value.rules.some((r: any) =>
+                r.mode === "off"
+                  ? r.services.length !== 0
+                  : !r.services.length ||
+                    new Set(
+                      r.services.map((s: any) => s.location + "|" + s.service),
+                    ).size !== r.services.length ||
+                    r.services.some(
+                      (s: any) =>
+                        !SERVICE_RULES.some(
+                          (x) =>
+                            x.location === s.location &&
+                            x.service === s.service,
+                        ),
+                    ),
+              )
+            )
+              return json("Pilihan Minggu atau sesi ibadah tidak valid.", 400);
+          }
+          const calls =
+            value.kind === "month_off"
+              ? [{ path: "availability", body: value }]
+              : value.rules.map((rule: any) =>
+                  rule.mode === "off"
+                    ? {
+                        path: "leave-dates",
+                        body: { dates: [rule.date], note: value.note },
+                      }
+                    : {
+                        path: "service-rules",
+                        body: {
+                          period: "week",
+                          intent: "only",
+                          dates: [rule.date],
+                          services: rule.services,
+                          note: value.note,
+                        },
+                      },
+                );
+          for (const call of calls) {
+            const response = await worker.fetch(
+              new Request(new URL("/api/" + call.path, request.url), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(call.body),
+              }),
+              {
+                DB: postgresDB(tx),
+                authenticatedMember: member,
+                ASSETS: { fetch: async () => json("Not found", 404) },
+              },
+            );
+            // Throwing exits the transaction: a later validation failure must roll back earlier weeks.
+            if (!response.ok) throw response;
+          }
+          return Response.json({ ok: true }, { status: 201 });
+        }
         return worker.fetch(request, {
           DB: postgresDB(tx),
           authenticatedMember: member,
@@ -102,6 +170,7 @@ export async function dispatch(
       { maxWait: 30000, timeout: 30000 },
     );
   } catch (error) {
+    if (error instanceof Response) return error;
     if (String(error).includes("SCHEDULE_MONTH_LOCKED"))
       return Response.json(
         { error: "Jadwal Sudah Dibuat", code: "SCHEDULE_MONTH_LOCKED" },
