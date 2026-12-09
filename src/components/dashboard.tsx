@@ -309,7 +309,7 @@ export function Dashboard({
   }
   const canEditDraft =
     manager &&
-    !schedule.published &&
+    schedule.status !== "published" &&
     ["draft", "pending"].includes(schedule.status) &&
     source === "draft";
   const personalSessionKeys = new Set(
@@ -610,7 +610,7 @@ export function Dashboard({
                 </p>
                 {member === "EMEN" &&
                   !pending &&
-                  !schedule.published &&
+                  schedule.status !== "published" &&
                   (!overview.latestFinalMonth ||
                     month > overview.latestFinalMonth) && (
                     <Button
@@ -651,7 +651,7 @@ export function Dashboard({
               </div>
               <p className="mt-3 text-sm text-slate-500">
                 Versi {schedule.revision || 0}.{" "}
-                {schedule.published
+                {schedule.status === "published"
                   ? "Jadwal final dikunci dan tidak dapat diedit atau digenerate ulang."
                   : "Setiap perubahan tersimpan sebagai versi baru. Jadwal belum final hingga Evan menyetujui."}
               </p>

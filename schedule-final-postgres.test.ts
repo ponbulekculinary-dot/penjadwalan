@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch } from "./src/server/api";
+import { generate } from "./src/lib/scheduler";
 import { prisma } from "./src/lib/db";
 if (
   !["localhost", "127.0.0.1"].includes(
@@ -125,6 +126,46 @@ test("approval status, audit versions and final lock protect the entire schedule
         expected,
       );
     }
+    // A revision opened before final locks existed can retain an older official snapshot.
+    const legacyMonth = "2031-03";
+    const draft = generate(legacyMonth, [], []).slots;
+    await prisma.schedule.create({
+      data: {
+        month: legacyMonth,
+        status: "pending",
+        revision: 2,
+        updated_by: "EMEN",
+        action: "submit",
+        draft_json: JSON.stringify(draft),
+        published_json: JSON.stringify(draft),
+      },
+    });
+    let legacy = await (
+      await call("EVAN", "schedule?month=" + legacyMonth)
+    ).json();
+    assert.equal(
+      (
+        await call("EVAN", "schedule/approve", {
+          month: legacyMonth,
+          revision: legacy.revision,
+          availabilityRevision: legacy.availabilityRevision,
+        })
+      ).status,
+      200,
+      "existing pending revision may finish approval",
+    );
+    legacy = await (await call("EVAN", "schedule?month=" + legacyMonth)).json();
+    assert.equal(legacy.status, "published");
+    assert.equal(
+      (
+        await call("EMEN", "schedule/generate", {
+          month: legacyMonth,
+          revision: legacy.revision,
+          availabilityRevision: legacy.availabilityRevision,
+        })
+      ).status,
+      409,
+    );
   } finally {
     await prisma.$disconnect();
   }
