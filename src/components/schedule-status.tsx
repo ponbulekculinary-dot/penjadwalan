@@ -140,8 +140,10 @@ export function ScheduleStatus({
                       {timeText(r.submitted_at)}
                     </td>
                     <td className="whitespace-nowrap">
-                      {timeText(r.published_at)}
-                      {r.approved_by && (
+                      {r.status === "published"
+                        ? timeText(r.published_at)
+                        : "Belum disetujui"}
+                      {r.status === "published" && r.approved_by && (
                         <p className="text-xs text-slate-500">
                           Oleh {r.approved_by}
                         </p>
