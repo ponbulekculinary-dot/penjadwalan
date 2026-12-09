@@ -31,7 +31,7 @@ try {
   const code = await new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      ["--import", "tsx", "--test", "availability-submission-postgres.test.ts"],
+      ["--import", "tsx", "--test", "--test-concurrency=1", "availability-submission-postgres.test.ts", "schedule-final-postgres.test.ts"],
       {
         stdio: "inherit",
         env: {

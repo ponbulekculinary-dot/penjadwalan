@@ -41,8 +41,8 @@ test('persistent database lifecycle, permissions, PK isolation, revision history
   assert.equal((await call('EMEN','/api/cash',{member:'DEDY',status:'paid'})).status,403);
   assert.equal((await call('BOWO','/api/cash',{member:'DEDY',status:'paid'})).status,200);
   assert.equal((await call('DEDY','/api/state')).body.cash.DEDY,'paid');
-  assert.equal((await write('EMEN','revise')).status,200);assert.deepEqual((await get()).draft,published);assert.deepEqual((await get()).published,published);
-  assert.equal((await write('EMEN','generate')).status,200);assert.deepEqual((await get()).published,published);
+  assert.equal((await write('EMEN','revise')).status,409);assert.deepEqual((await get()).draft,published);assert.deepEqual((await get()).published,published);
+  assert.equal((await write('EMEN','generate')).status,409);assert.deepEqual((await get()).published,published);
   assert.equal((await get('DEDY')).status,'published');
   // D1 trigger stores before/after snapshots for each successfully committed mutation.
   const history=db.prepare('SELECT * FROM schedule_history WHERE action=?').get('assign');assert.ok(JSON.parse(history.before_json).draft[0].member);assert.equal(JSON.parse(history.after_json).draft[0].member,null);

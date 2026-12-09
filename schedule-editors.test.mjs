@@ -90,14 +90,6 @@ export async function scheduleEditorsScenario(call) {
   assert.equal((await act("EVAN", "swap", findSwap())).status, 200);
   assert.equal((await get("AYU")).draft, null);
   assert.equal((await get("AYU")).published, null);
-  assert.equal((await act("EVAN", "approve")).status, 200);
-  const official = (await get()).published;
-  for (const member of ["EMEN", "EVAN"])
-    assert.equal(
-      (await act(member, "assign", { index: 0, member: null })).status,
-      409,
-    );
-  assert.equal((await act("EMEN", "revise")).status, 200);
   s = await get();
   let indices;
   outer: for (let a = 0; a < s.draft.length; a++)
@@ -110,16 +102,17 @@ export async function scheduleEditorsScenario(call) {
         } catch {}
   assert.ok(indices);
   assert.equal((await act("EVAN", "rotate", { indices })).status, 200);
-  assert.deepEqual(
-    (await get()).published,
-    official,
-    "official schedule isolated until reapproval",
-  );
-  assert.ok(
-    (await get()).history.some(
-      (x) => x.actor === "EVAN" && x.action === "rotate",
-    ),
-  );
+  assert.ok((await get()).history.some(x=>x.actor === "EVAN" && x.action === "rotate"));
+  assert.equal((await act("EVAN", "approve")).status, 200);
+  const official = (await get()).published;
+  for (const member of ["EMEN", "EVAN"])
+    assert.equal(
+      (await act(member, "assign", { index: 0, member: null })).status,
+      409,
+    );
+  assert.equal((await act("EMEN", "revise")).status, 409);
+  assert.equal((await act("EMEN", "generate")).status, 409);
+  assert.deepEqual((await get()).published, official);
   assert.equal(
     (
       await call("AYU", "exchanges", {

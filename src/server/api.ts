@@ -171,6 +171,14 @@ export async function dispatch(
     );
   } catch (error) {
     if (error instanceof Response) return error;
+    if (String(error).includes("SCHEDULE_FINAL_LOCKED"))
+      return Response.json(
+        {
+          error: "Jadwal sudah final dan dikunci.",
+          code: "SCHEDULE_FINAL_LOCKED",
+        },
+        { status: 409 },
+      );
     if (String(error).includes("SCHEDULE_MONTH_LOCKED"))
       return Response.json(
         { error: "Jadwal Sudah Dibuat", code: "SCHEDULE_MONTH_LOCKED" },

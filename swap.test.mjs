@@ -39,7 +39,7 @@ test('cross-date and different-role swaps keep slot tariffs and validate both da
 test('API swap is one audited write, supports undo, protects permissions, versions and published schedule',async()=>{
  const db=new DatabaseSync(':memory:');migrate(db);seed(db,'SwapIntegration!2026');const call=client({DB:d1(db)}),{slots,a,b,index}=fixture(),month='2026-11';
  try{
-  const serialized=JSON.stringify(slots);db.prepare("INSERT INTO schedules(month,draft_json,published_json,status,revision,updated_by,action) VALUES (?,?,?,'draft',1,'EMEN','generate')").run(month,serialized,serialized);
+  const serialized=JSON.stringify(slots);db.prepare("INSERT INTO schedules(month,draft_json,published_json,status,revision,updated_by,action) VALUES (?,?,?,'draft',1,'EMEN','generate')").run(month,serialized,null);
   for(const u of ['EMEN','EVAN','DEDY'])assert.equal((await call(u,'/api/login',{username:u,password:'SwapIntegration!2026'})).status,200);
   const get=async()=>(await call('EMEN','/api/schedule?month='+month)).body;
   const swap=async(user='EMEN',overrides={})=>call(user,'/api/schedule/swap',{month,index:a,targetIndex:b,revision:1,availabilityRevision:0,...overrides});

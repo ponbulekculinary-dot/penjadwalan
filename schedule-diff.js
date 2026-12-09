@@ -42,6 +42,13 @@ export function historyView(rows) {
       actor,
       action,
       created,
+      status: (() => {
+        try {
+          return JSON.parse(after_json)?.status || null;
+        } catch {
+          return null;
+        }
+      })(),
       changes: assignmentChanges(
         snapshotDraft(before_json),
         snapshotDraft(after_json),
