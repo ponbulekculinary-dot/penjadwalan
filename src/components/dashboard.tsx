@@ -20,12 +20,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordForm } from "./password-form";
 import { AvailabilityForm } from "./availability-form";
-import {
-  SERVICE_RULES,
-  swapAssignments,
-  rotateAssignments,
-  type Slot,
-} from "@/lib/scheduler";
+import { SERVICE_RULES, swapAssignments, type Slot } from "@/lib/scheduler";
 type Data = Record<string, any>;
 const currency = (n: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -109,6 +104,8 @@ export function Dashboard({
     [selected, setSelected] = useState<number[]>([]),
     [edit, setEdit] = useState<number | null>(null),
     [replacement, setReplacement] = useState(""),
+    [swapTarget, setSwapTarget] = useState(""),
+    [editError, setEditError] = useState(""),
     [preview, setPreview] = useState<Slot[] | null>(null),
     [members, setMembers] = useState<Data[]>([]),
     [cashEdit, setCashEdit] = useState(""),
@@ -163,6 +160,7 @@ export function Dashboard({
   async function act(action: string, extra: Data = {}) {
     setBusy(true);
     setError("");
+    setEditError("");
     try {
       await api("schedule/" + action, {
         month,
@@ -176,7 +174,8 @@ export function Dashboard({
       await reload();
       setNotice("Perubahan tersimpan. Jadwal resmi mengikuti keputusan Evan.");
     } catch (e) {
-      setError((e as Error).message);
+      if (edit !== null || preview) setEditError((e as Error).message);
+      else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -292,7 +291,6 @@ export function Dashboard({
         <table>
           <thead>
             <tr>
-              {!personal && canEditDraft && <th>Pilih</th>}
               <th>Tanggal</th>
               <th>Lokasi / sesi</th>
               <th>Jam</th>
@@ -303,23 +301,6 @@ export function Dashboard({
           <tbody>
             {rows.map(({ x, i }) => (
               <tr key={i}>
-                {!personal && canEditDraft && (
-                  <td>
-                    <input
-                      aria-label={"Pilih penugasan " + i}
-                      type="checkbox"
-                      checked={selected.includes(i)}
-                      onChange={(e) => {
-                        setSelected(
-                          e.target.checked
-                            ? [...selected, i]
-                            : selected.filter((n) => n !== i),
-                        );
-                        setPreview(null);
-                      }}
-                    />
-                  </td>
-                )}
                 <td>{x.date}</td>
                 <td>
                   {x.location} · {x.service}
@@ -351,10 +332,17 @@ export function Dashboard({
                       disabled={!canEditDraft}
                       onClick={() => {
                         setEdit(i);
+                        setSwapTarget("");
+                        setEditError("");
                         setReplacement(x.member || "");
                       }}
                     >
                       {x.member || "Slot kosong"}
+                      {canEditDraft && (
+                        <span className="ml-2 text-xs text-blue-700 underline">
+                          Ubah
+                        </span>
+                      )}
                     </Button>
                   )}
                 </td>
@@ -661,7 +649,7 @@ export function Dashboard({
               </p>
               {schedule.approvalNote && (
                 <p className="mt-3 text-sm">
-                  Catatan Evan: {schedule.approvalNote}
+                  Catatan review: {schedule.approvalNote}
                 </p>
               )}
               {!!schedule.issues?.length && (
@@ -756,50 +744,14 @@ export function Dashboard({
                   <Button variant="outline" onClick={() => setMode("grid")}>
                     Grid
                   </Button>
-                  {canEditDraft && (
-                    <>
-                      <Button
-                        variant="outline"
-                        disabled={selected.length !== 2}
-                        onClick={() => {
-                          try {
-                            setPreview(
-                              swapAssignments(
-                                slots,
-                                selected[0],
-                                selected[1],
-                                schedule.availability,
-                              ),
-                            );
-                          } catch (e) {
-                            setError((e as Error).message);
-                          }
-                        }}
-                      >
-                        Review Tukar (Swap)
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={selected.length < 3}
-                        onClick={() => {
-                          try {
-                            setPreview(
-                              rotateAssignments(
-                                slots,
-                                selected,
-                                schedule.availability,
-                              ),
-                            );
-                          } catch (e) {
-                            setError((e as Error).message);
-                          }
-                        }}
-                      >
-                        Review Rotasi
-                      </Button>
-                    </>
-                  )}
                 </div>
+                {canEditDraft && (
+                  <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
+                    Klik Ubah pada petugas untuk mengganti orang atau menukarnya
+                    dengan penugasan lain. Perubahan baru menjadi jadwal resmi
+                    setelah Evan menyetujui.
+                  </p>
+                )}
                 {mode === "grid" ? (
                   <div className="grid gap-3 md:grid-cols-2">
                     {[...new Set(filtered.map(({ x }) => x.date))].map(
@@ -815,6 +767,8 @@ export function Dashboard({
                                 className="mb-2 block w-full rounded-lg bg-blue-50 p-3 text-left text-sm"
                                 onClick={() => {
                                   setEdit(i);
+                                  setSwapTarget("");
+                                  setEditError("");
                                   setReplacement(x.member || "");
                                 }}
                               >
@@ -822,6 +776,11 @@ export function Dashboard({
                                 {clock(x.end)}
                                 <br />
                                 {x.role} · {x.member || "Kosong"}
+                                {canEditDraft && (
+                                  <span className="ml-2 text-blue-700 underline">
+                                    Ubah
+                                  </span>
+                                )}
                               </button>
                             ))}
                         </Card>
@@ -1145,7 +1104,7 @@ export function Dashboard({
       {edit !== null && slots[edit] && (
         <Modal
           title={
-            "Penugasan · " + slots[edit].location + " " + slots[edit].service
+            "Ubah Petugas · " + slots[edit].location + " " + slots[edit].service
           }
           close={() => setEdit(null)}
         >
@@ -1154,11 +1113,22 @@ export function Dashboard({
           </p>
           {canEditDraft ? (
             <>
+              {editError && (
+                <p
+                  role="alert"
+                  className="my-3 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+                >
+                  {editError}
+                </p>
+              )}
               <label className="mt-4 block">
                 Ganti Petugas
                 <select
                   value={replacement}
-                  onChange={(e) => setReplacement(e.target.value)}
+                  onChange={(e) => {
+                    setReplacement(e.target.value);
+                    setEditError("");
+                  }}
                 >
                   <option value="">Slot kosong</option>
                   {(schedule.candidates?.[edit] || []).map((x: Data) => (
@@ -1178,10 +1148,58 @@ export function Dashboard({
               >
                 Simpan ke Draft
               </Button>
-              <p className="mt-4 text-sm text-slate-500">
-                Untuk swap/rotasi, tutup dialog lalu pilih 2 atau lebih
-                penugasan di tampilan List.
-              </p>
+              <div className="mt-6 border-t pt-4">
+                <h3 className="font-semibold">Atau tukar dua penugasan</h3>
+                <p className="my-2 text-sm text-slate-500">
+                  Petugas di atas akan bertukar tempat dengan petugas pada
+                  penugasan yang kamu pilih.
+                </p>
+                <label className="block space-y-2">
+                  Tukar dengan
+                  <select
+                    value={swapTarget}
+                    onChange={(e) => {
+                      setSwapTarget(e.target.value);
+                      setEditError("");
+                    }}
+                  >
+                    <option value="">Pilih penugasan lain</option>
+                    {slots.map((slot, i) =>
+                      i !== edit &&
+                      slot.member &&
+                      slot.member !== slots[edit].member ? (
+                        <option key={i} value={i}>
+                          {slot.member} · {slot.date} · {slot.location}{" "}
+                          {slot.service} · {slot.role}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+                <Button
+                  className="mt-3"
+                  variant="outline"
+                  disabled={swapTarget === "" || !slots[edit].member || busy}
+                  onClick={() => {
+                    try {
+                      const target = Number(swapTarget);
+                      const next = swapAssignments(
+                        slots,
+                        edit,
+                        target,
+                        schedule.availability,
+                      );
+                      setSelected([edit, target]);
+                      setPreview(next);
+                      setEdit(null);
+                    } catch (e) {
+                      setEditError((e as Error).message);
+                    }
+                  }}
+                >
+                  Lihat Hasil Pertukaran
+                </Button>
+              </div>
             </>
           ) : (
             <p className="mt-4 text-sm">
@@ -1193,11 +1211,17 @@ export function Dashboard({
       )}
       {preview && (
         <Modal
-          title={
-            selected.length === 2 ? "Review Tukar Jadwal" : "Review Rotasi"
-          }
+          title="Konfirmasi Pertukaran Petugas"
           close={() => setPreview(null)}
         >
+          {editError && (
+            <p
+              role="alert"
+              className="my-3 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+            >
+              {editError}
+            </p>
+          )}
           {selected.map((i) => (
             <p key={i} className="border-b py-3">
               {slots[i].date} · {slots[i].location} {slots[i].service} ·{" "}
@@ -1207,21 +1231,16 @@ export function Dashboard({
             </p>
           ))}
           <p className="my-4 text-sm text-slate-500">
-            Validasi final dilakukan lagi di server. Hasil disimpan sebagai
-            draft.
+            Perubahan disimpan ke usulan jadwal dan akan diperiksa kembali.
+            Jadwal resmi menunggu persetujuan Evan.
           </p>
           <Button
             disabled={busy}
             onClick={() =>
-              act(
-                selected.length === 2 ? "swap" : "rotate",
-                selected.length === 2
-                  ? { index: selected[0], targetIndex: selected[1] }
-                  : { indices: selected },
-              )
+              act("swap", { index: selected[0], targetIndex: selected[1] })
             }
           >
-            Konfirmasi ke Draft
+            Simpan Pertukaran
           </Button>
         </Modal>
       )}

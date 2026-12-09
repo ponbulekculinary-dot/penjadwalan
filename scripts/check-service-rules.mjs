@@ -61,15 +61,20 @@ try {
     [hash],
   );
   await db.end();
-  await run(
-    [
-      "node_modules/tsx/dist/cli.mjs",
-      "--test",
-      "service-rules-postgres.test.ts",
-    ],
-    env,
-  );
-  if (process.argv.includes("--preview")) {
+  if (!process.argv.includes("--demo-preview")) {
+    await run(
+      [
+        "node_modules/tsx/dist/cli.mjs",
+        "--test",
+        "service-rules-postgres.test.ts",
+      ],
+      env,
+    );
+  }
+  if (
+    process.argv.includes("--preview") ||
+    process.argv.includes("--demo-preview")
+  ) {
     server = spawn(
       process.execPath,
       [

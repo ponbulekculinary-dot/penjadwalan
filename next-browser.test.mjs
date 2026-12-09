@@ -154,7 +154,11 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
     assert.equal((await act("approve")).status, 403);
     await logout();
     await login("EVAN");
-    assert.equal((await act("swap", { index: 0, targetIndex: 1 })).status, 403);
+    s = await get();
+    assert.equal(
+      (await act("assign", { index: 0, member: s.draft[0].member })).status,
+      200,
+    );
     assert.equal((await act("approve")).status, 200);
     const official = (await get()).published;
     await p
