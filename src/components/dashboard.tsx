@@ -92,8 +92,7 @@ export function Dashboard({
     [data, setData] = useState<Data>({}),
     [schedule, setSchedule] = useState<Data>({}),
     [dues, setDues] = useState<Data>({ members: [], records: [] }),
-    [exchanges, setExchanges] = useState<Data>({
-      records: [],
+    [locks, setLocks] = useState<Data>({
       lockedMonths: [],
     }),
     [error, setError] = useState(""),
@@ -127,13 +126,13 @@ export function Dashboard({
         api("state"),
         api("schedule?month=" + month),
         api("dues"),
-        api("exchanges"),
+        api("availability-locks"),
       ]);
       if (request !== requestCount.current) return;
       setData(a);
       setSchedule(b);
       setDues(c);
-      setExchanges(d);
+      setLocks(d);
       if (member === "EMEN")
         setMembers((await api("generation-members")).members);
       if (!reminderChecked.current) {
@@ -283,16 +282,17 @@ export function Dashboard({
     const rows = slots.filter((s) => s.member === name);
     return { count: rows.length, pk: rows.reduce((a, x) => a + x.amount, 0) };
   }
+  const canEditDraft =
+    manager &&
+    ["draft", "pending"].includes(schedule.status) &&
+    source === "draft";
   function table(rows: Array<{ x: Slot; i: number }>, personal = false) {
     return (
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table>
           <thead>
             <tr>
-              {!personal &&
-                member === "EMEN" &&
-                schedule.status === "draft" &&
-                source === "draft" && <th>Pilih</th>}
+              {!personal && canEditDraft && <th>Pilih</th>}
               <th>Tanggal</th>
               <th>Lokasi / sesi</th>
               <th>Jam</th>
@@ -303,26 +303,23 @@ export function Dashboard({
           <tbody>
             {rows.map(({ x, i }) => (
               <tr key={i}>
-                {!personal &&
-                  member === "EMEN" &&
-                  schedule.status === "draft" &&
-                  source === "draft" && (
-                    <td>
-                      <input
-                        aria-label={"Pilih penugasan " + i}
-                        type="checkbox"
-                        checked={selected.includes(i)}
-                        onChange={(e) => {
-                          setSelected(
-                            e.target.checked
-                              ? [...selected, i]
-                              : selected.filter((n) => n !== i),
-                          );
-                          setPreview(null);
-                        }}
-                      />
-                    </td>
-                  )}
+                {!personal && canEditDraft && (
+                  <td>
+                    <input
+                      aria-label={"Pilih penugasan " + i}
+                      type="checkbox"
+                      checked={selected.includes(i)}
+                      onChange={(e) => {
+                        setSelected(
+                          e.target.checked
+                            ? [...selected, i]
+                            : selected.filter((n) => n !== i),
+                        );
+                        setPreview(null);
+                      }}
+                    />
+                  </td>
+                )}
                 <td>{x.date}</td>
                 <td>
                   {x.location} · {x.service}
@@ -351,6 +348,7 @@ export function Dashboard({
                   ) : (
                     <Button
                       variant="ghost"
+                      disabled={!canEditDraft}
                       onClick={() => {
                         setEdit(i);
                         setReplacement(x.member || "");
@@ -448,7 +446,12 @@ export function Dashboard({
             <RefreshCw size={17} />
           </button>
         </header>
-        <h1 className="mb-2 flex items-center gap-3 text-2xl font-bold">{view==='availability'&&<span className="grid h-12 w-12 place-items-center rounded-full border-2 border-blue-200 bg-blue-600 text-white"><CalendarDays/></span>}
+        <h1 className="mb-2 flex items-center gap-3 text-2xl font-bold">
+          {view === "availability" && (
+            <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-blue-200 bg-blue-600 text-white">
+              <CalendarDays />
+            </span>
+          )}
           {view === "home"
             ? `Beranda 👋`
             : menus.find((x) => x[0] === view)?.[1]}
@@ -601,7 +604,7 @@ export function Dashboard({
           </>
         )}
         {view === "availability" && (
-          <AvailabilityForm data={data} exchanges={exchanges} reload={reload} />
+          <AvailabilityForm data={data} locks={locks} reload={reload} />
         )}
         {["team", "generate", "approval"].includes(view) && manager && (
           <>
@@ -753,51 +756,49 @@ export function Dashboard({
                   <Button variant="outline" onClick={() => setMode("grid")}>
                     Grid
                   </Button>
-                  {member === "EMEN" &&
-                    schedule.status === "draft" &&
-                    source === "draft" && (
-                      <>
-                        <Button
-                          variant="outline"
-                          disabled={selected.length !== 2}
-                          onClick={() => {
-                            try {
-                              setPreview(
-                                swapAssignments(
-                                  slots,
-                                  selected[0],
-                                  selected[1],
-                                  schedule.availability,
-                                ),
-                              );
-                            } catch (e) {
-                              setError((e as Error).message);
-                            }
-                          }}
-                        >
-                          Review Tukar (Swap)
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={selected.length < 3}
-                          onClick={() => {
-                            try {
-                              setPreview(
-                                rotateAssignments(
-                                  slots,
-                                  selected,
-                                  schedule.availability,
-                                ),
-                              );
-                            } catch (e) {
-                              setError((e as Error).message);
-                            }
-                          }}
-                        >
-                          Review Rotasi
-                        </Button>
-                      </>
-                    )}
+                  {canEditDraft && (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled={selected.length !== 2}
+                        onClick={() => {
+                          try {
+                            setPreview(
+                              swapAssignments(
+                                slots,
+                                selected[0],
+                                selected[1],
+                                schedule.availability,
+                              ),
+                            );
+                          } catch (e) {
+                            setError((e as Error).message);
+                          }
+                        }}
+                      >
+                        Review Tukar (Swap)
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={selected.length < 3}
+                        onClick={() => {
+                          try {
+                            setPreview(
+                              rotateAssignments(
+                                slots,
+                                selected,
+                                schedule.availability,
+                              ),
+                            );
+                          } catch (e) {
+                            setError((e as Error).message);
+                          }
+                        }}
+                      >
+                        Review Rotasi
+                      </Button>
+                    </>
+                  )}
                 </div>
                 {mode === "grid" ? (
                   <div className="grid gap-3 md:grid-cols-2">
@@ -810,6 +811,7 @@ export function Dashboard({
                             .map(({ x, i }) => (
                               <button
                                 key={i}
+                                disabled={!canEditDraft}
                                 className="mb-2 block w-full rounded-lg bg-blue-50 p-3 text-left text-sm"
                                 onClick={() => {
                                   setEdit(i);
@@ -933,14 +935,7 @@ export function Dashboard({
               </Card>
             )}
             <Card className="mt-5">
-              <h2 className="font-bold">Request Tukar / Perubahan</h2>
-              {exchanges.records
-                .filter((x: Data) => x.day.startsWith(month))
-                .map((x: Data) => (
-                  <p key={x.id} className="border-b py-3 text-sm">
-                    {x.member} · {x.day} · {x.note} · Tercatat
-                  </p>
-                ))}
+              <h2 className="font-bold">Riwayat Perubahan Jadwal</h2>
               <details className="mt-4">
                 <summary>Riwayat keputusan dan perubahan</summary>
                 {(schedule.history || []).map((x: Data) => (
@@ -1157,9 +1152,7 @@ export function Dashboard({
           <p>
             {slots[edit].date} · {slots[edit].role} · {slots[edit].member}
           </p>
-          {member === "EMEN" &&
-          schedule.status === "draft" &&
-          source === "draft" ? (
+          {canEditDraft ? (
             <>
               <label className="mt-4 block">
                 Ganti Petugas
@@ -1192,7 +1185,8 @@ export function Dashboard({
             </>
           ) : (
             <p className="mt-4 text-sm">
-              Hanya Emen dapat mengubah draft. Evan menyetujui revisi.
+              Emen dan Evan dapat mengubah jadwal sebelum final. Jadwal resmi
+              berubah setelah disetujui Evan.
             </p>
           )}
         </Modal>
@@ -1272,5 +1266,9 @@ export function Modal({
 }
 
 function Account({ member }: { member: string }) {
-  return <Card><PasswordForm member={member} /></Card>;
+  return (
+    <Card>
+      <PasswordForm member={member} />
+    </Card>
+  );
 }

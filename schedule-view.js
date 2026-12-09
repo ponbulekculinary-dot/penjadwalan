@@ -27,7 +27,7 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
     counts:published?Object.fromEntries(Object.keys(MEMBER_ROLES).map(n=>[n,published.filter(s=>s.member===n).length])):null,
     ownPK:totals?.[member]??null,totals:manager?totals:null,publishedAt:record?.publishedAt||null,
     issues:manager?issues:undefined,
-    candidates:member==='EMEN'&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
+    candidates:manager&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
     availability:manager?availability:undefined, requests:manager?requests:undefined,
     history:manager?history:undefined
   };

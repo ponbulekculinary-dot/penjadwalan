@@ -102,6 +102,11 @@ async function handleApi(request, env) {
     const member=await memberFromSession(request,env);if(member!=='EMEN')return fail(member?403:401,'Hanya Emen yang dapat mengelola anggota penjadwalan.');
     return json({members:(await env.DB.prepare('SELECT name,schedule_active FROM users ORDER BY name').all()).results});
   }
+  if(request.method==='GET'&&path==='/api/availability-locks'){
+    const member=await memberFromSession(request,env);if(!member)return fail(401,'Silakan login.');
+    const locks=await env.DB.prepare('SELECT month FROM schedule_month_locks ORDER BY month').all();
+    return json({lockedMonths:locks.results.map(x=>x.month)});
+  }
   if(request.method==='GET'&&path==='/api/exchanges'){
     const member=await memberFromSession(request,env);if(!member)return fail(401,'Silakan login.');
     const records=['EMEN','EVAN'].includes(member)?await env.DB.prepare('SELECT * FROM exchange_requests ORDER BY created DESC').all():await env.DB.prepare('SELECT * FROM exchange_requests WHERE member=? ORDER BY created DESC').bind(member).all();
@@ -181,7 +186,8 @@ async function handleApi(request, env) {
   if (path.startsWith('/api/schedule/')) {
     const action=path.split('/').pop(), month=data.month;
     if (!['generate','revise','assign','swap','rotate','submit','approve','reject'].includes(action)) return fail(404,'Endpoint tidak ditemukan.');
-    if (member!==(['approve','reject'].includes(action)?'EVAN':'EMEN')) return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
+    const manual=['assign','swap','rotate'].includes(action);
+    if (manual?!['EMEN','EVAN'].includes(member):member!==(['approve','reject'].includes(action)?'EVAN':'EMEN')) return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
     if (!validMonth(month)||!Number.isInteger(data.revision)||!Number.isInteger(data.availabilityRevision)) return fail(400,'Muat ulang jadwal sebelum menyimpan.');
     const record=await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
     if ((record?.revision||0)!==data.revision) return fail(409,'Jadwal telah berubah. Muat ulang dan review versi terbaru.');
@@ -199,7 +205,7 @@ async function handleApi(request, env) {
       slots=generate(month,[...availability,...inactive.results.map(x=>({member:x.name,kind:'month_off',month}))],requests.results).slots;status='draft';
     } else {
       if (!slots) return fail(404,'Buat draft jadwal dulu.');
-      if (status!==(['approve','reject'].includes(action)?'pending':'draft')) return fail(409,'Status jadwal berubah atau sedang terkunci untuk review.');
+      if (manual?!['draft','pending'].includes(status):status!==(['approve','reject'].includes(action)?'pending':'draft')) return fail(409,'Status jadwal berubah atau sedang terkunci untuk review.');
       if (action==='assign') {
         if (!Number.isInteger(data.index)||data.member!==null&&!MEMBERS.has(data.member)) return fail(400,'Pilihan slot tidak valid.');
         try { validateAssignment(slots,data.index,data.member,availability); } catch(error) {return fail(409,error.message);}
@@ -248,10 +254,7 @@ async function handleApi(request, env) {
     const result=await env.DB.prepare('UPDATE users SET schedule_active=? WHERE name=?').bind(data.active?1:0,data.member).run();
     if(!result.meta.changes)return fail(404,'Anggota tidak ditemukan.');return json({ok:true});
   }
-  if(path==='/api/exchanges'){
-    if(!validDay(data.date)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)return fail(400,'Isi tanggal dan rincian pertukaran maksimal 500 karakter.');
-    await env.DB.prepare('INSERT INTO exchange_requests(member,day,note,created) VALUES (?,?,?,?)').bind(member,data.date,data.note.trim(),now()).run();return json({ok:true},201);
-  }
+  if(path==='/api/exchanges')return fail(410,'Pengajuan tukar jadwal dinonaktifkan. Hubungi Emen untuk penyesuaian manual.');
   if(['/api/availability','/api/request','/api/delete'].includes(path)){
     let months=[];
     if(path==='/api/delete'&&['availability','request'].includes(data.kind)&&Number.isInteger(data.id)){

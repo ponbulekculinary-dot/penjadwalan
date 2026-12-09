@@ -25,9 +25,9 @@ test('persistent database lifecycle, permissions, PK isolation, revision history
   assert.equal((await write('EMEN','assign',{index:1,member:null},s)).status,409);
   assert.equal((await write('EMEN','submit')).status,409);
   assert.equal((await write('EMEN','assign',{index:0,member:first.member})).status,200);
-  assert.equal((await write('EVAN','assign',{index:0,member:null})).status,403);
+  assert.equal((await write('EVAN','assign',{index:0,member:first.member})).status,200);
   assert.equal((await write('EMEN','submit')).status,200);
-  assert.equal((await write('EMEN','assign',{index:0,member:null})).status,409);
+  assert.equal((await write('EMEN','assign',{index:0,member:first.member})).status,200);
   let pending=await get('EVAN');
   assert.equal((await call('DEDY','/api/availability',{kind:'day',date:'2026-12-02'})).status,201);
   assert.equal((await write('EVAN','approve',{},pending)).status,409);

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { dispatch } from "./src/server/api";
 import { prisma } from "./src/lib/db";
 import { postgresDB } from "./src/server/postgres";
+import { scheduleEditorsScenario } from "./schedule-editors.test.mjs";
 import { serviceRulesScenario } from "./service-rules.test.mjs";
 if (
   !["localhost", "127.0.0.1"].includes(
@@ -22,6 +23,19 @@ test("PostgreSQL and Zod accept multi-date requests and enforce the same rules a
           member,
         ),
       postgresDB(prisma),
+    );
+    await scheduleEditorsScenario(
+      async (member: string, path: string, data: unknown) => {
+        const response = await dispatch(
+          new Request("http://localhost:3091/api/" + path, {
+            method: data === undefined ? "GET" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: data === undefined ? undefined : JSON.stringify(data),
+          }),
+          member,
+        );
+        return { status: response.status, body: await response.json() };
+      },
     );
   } finally {
     await prisma.$disconnect();

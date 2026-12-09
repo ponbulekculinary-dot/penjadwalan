@@ -5,7 +5,11 @@ import worker from "../../worker.js";
 import { hashPassword, passwordMatches } from "@/lib/password";
 const json = (error: string, status: number) =>
   Response.json({ error }, { status });
-export async function dispatch(request: Request, member: string, passwordVersion?: number) {
+export async function dispatch(
+  request: Request,
+  member: string,
+  passwordVersion?: number,
+) {
   const path = new URL(request.url).pathname;
   // Auth.js owns all session creation and destruction. Legacy session cookies
   // never authenticate these routes.
@@ -21,15 +25,21 @@ export async function dispatch(request: Request, member: string, passwordVersion
   }
   if (request.method === "POST") {
     const required = path.startsWith("/api/schedule/")
-      ? ["approve", "reject"].includes(path.split("/").pop()!)
-        ? "EVAN"
-        : "EMEN"
+      ? ["assign", "swap", "rotate"].includes(path.split("/").pop()!)
+        ? "MANAGERS"
+        : ["approve", "reject"].includes(path.split("/").pop()!)
+          ? "EVAN"
+          : "EMEN"
       : path === "/api/generation-members"
         ? "EMEN"
         : ["/api/dues", "/api/cash"].includes(path)
           ? "BOWO"
           : null;
-    if (required && member !== required)
+    if (
+      required === "MANAGERS"
+        ? !["EMEN", "EVAN"].includes(member)
+        : required && member !== required
+    )
       return json("Akun ini tidak diizinkan.", 403);
   }
   if (request.method === "POST") {
@@ -50,20 +60,37 @@ export async function dispatch(request: Request, member: string, passwordVersion
         // cannot race each other. Existing revision checks remain authoritative.
         await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(740031)");
         const account = await tx.user.findUnique({ where: { name: member } });
-        if (!account || (passwordVersion !== undefined && account.password_version !== passwordVersion))
+        if (
+          !account ||
+          (passwordVersion !== undefined &&
+            account.password_version !== passwordVersion)
+        )
           return json("Silakan login.", 401);
         if (account.must_change_password && path !== "/api/password")
-          return Response.json({ error: "Ganti password awal sebelum membuka menu lainnya.", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
+          return Response.json(
+            {
+              error: "Ganti password awal sebelum membuka menu lainnya.",
+              code: "PASSWORD_CHANGE_REQUIRED",
+            },
+            { status: 403 },
+          );
         if (path === "/api/password" && request.method === "POST") {
           const { current, next } = await request.json();
           if (!passwordMatches(current, account.password_hash))
             return json("Password saat ini tidak sesuai.", 400);
           if (next === current || next === "Password123")
-            return json("Password baru harus berbeda dan minimal 8 karakter.", 400);
-          await tx.user.update({ where: { name: member }, data: {
-            password_hash: hashPassword(next), must_change_password: false,
-            password_version: { increment: 1 },
-          } });
+            return json(
+              "Password baru harus berbeda dan minimal 8 karakter.",
+              400,
+            );
+          await tx.user.update({
+            where: { name: member },
+            data: {
+              password_hash: hashPassword(next),
+              must_change_password: false,
+              password_version: { increment: 1 },
+            },
+          });
           return Response.json({ ok: true, signInAgain: true });
         }
         return worker.fetch(request, {
