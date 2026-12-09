@@ -19,6 +19,15 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordForm } from "./password-form";
+import { ScheduleTable, ScheduleMatrix } from "./schedule-table";
+import {
+  AssignmentCard,
+  SwapColumns,
+  ChangeCards,
+  ScheduleReview,
+  ScheduleHistory,
+} from "./schedule-review";
+import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
 import { AvailabilityForm } from "./availability-form";
 import { SERVICE_RULES, type Slot } from "@/lib/scheduler";
@@ -105,6 +114,8 @@ export function Dashboard({
     [selected, setSelected] = useState<number[]>([]),
     [edit, setEdit] = useState<number | null>(null),
     [swapTarget, setSwapTarget] = useState(""),
+    [editMode, setEditMode] = useState("replace"),
+    [swapSearch, setSwapSearch] = useState(""),
     [editError, setEditError] = useState(""),
     [preview, setPreview] = useState<Slot[] | null>(null),
     [members, setMembers] = useState<Data[]>([]),
@@ -285,75 +296,31 @@ export function Dashboard({
     manager &&
     ["draft", "pending"].includes(schedule.status) &&
     source === "draft";
-  function table(rows: Array<{ x: Slot; i: number }>, personal = false) {
-    return (
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table>
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Lokasi / sesi</th>
-              <th>Jam</th>
-              <th>Posisi</th>
-              <th>{personal ? "Tim" : "Petugas"}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ x, i }) => (
-              <tr key={i}>
-                <td>{x.date}</td>
-                <td>
-                  {x.location} · {x.service}
-                </td>
-                <td>
-                  {clock(x.start)}–{clock(x.end)}
-                </td>
-                <td>{x.role}</td>
-                <td>
-                  {personal ? (
-                    <details>
-                      <summary>Lihat tim</summary>
-                      {(manager ? schedule.published : schedule.teammates || [])
-                        .filter(
-                          (s: Slot) =>
-                            s.date === x.date &&
-                            s.location === x.location &&
-                            s.service === x.service,
-                        )
-                        .map((s: Slot) => (
-                          <p key={s.role}>
-                            {s.member} · {s.role}
-                          </p>
-                        ))}
-                    </details>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      disabled={!canEditDraft}
-                      onClick={() => {
-                        setEdit(i);
-                        setSwapTarget("");
-                        setEditError("");
-                      }}
-                    >
-                      {x.member || "Slot kosong"}
-                      {canEditDraft && (
-                        <span className="ml-2 text-xs text-blue-700 underline">
-                          Ubah
-                        </span>
-                      )}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && (
-          <p className="p-5 text-slate-500">Belum ada tugas sesuai filter.</p>
-        )}
-      </div>
-    );
+  const personalSessionKeys = new Set(
+    personalFiltered.map((x) => [x.date, x.location, x.service].join("|")),
+  );
+  const personalTeamRows: Array<{ x: Slot; i: number }> = (
+    manager ? schedule.published || [] : schedule.teammates || []
+  )
+    .filter((x: Slot) =>
+      personalSessionKeys.has([x.date, x.location, x.service].join("|")),
+    )
+    .map((x: Slot, i: number) => ({ x, i }));
+  function openAssignment(index: number) {
+    setEdit(index);
+    setEditMode("replace");
+    setSwapSearch("");
+    setSwapTarget("");
+    setEditError("");
+  }
+
+  function prepareSwap(left: number, right: number) {
+    const next = slots.map((s) => ({ ...s }));
+    next[left].member = slots[right].member;
+    next[right].member = slots[left].member;
+    setSelected([left, right]);
+    setPreview(next);
+    setEdit(null);
   }
   const pending = schedule.status === "pending";
   return (
@@ -384,7 +351,7 @@ export function Dashboard({
                   setPreview(null);
                   setSearch("");
                   if (["team", "generate", "approval"].includes(key)) {
-                    setTeamTab(key === "team" ? "recap" : "detail");
+                    setTeamTab(key === "approval" ? "review" : "detail");
                     setSource(
                       key === "team" && schedule.status === "published"
                         ? "published"
@@ -559,34 +526,32 @@ export function Dashboard({
                 <strong className="mt-2 block text-2xl">{own.length}</strong>
               </Card>
             </div>
-            <div className="mb-4 flex gap-2">
-              <Button variant="outline" onClick={() => setMode("list")}>
-                List
+            <div className="mb-4 flex flex-wrap gap-2">
+              <Button
+                variant={mode === "list" ? "default" : "outline"}
+                onClick={() => setMode("list")}
+              >
+                Tabel per Tanggal
               </Button>
-              <Button variant="outline" onClick={() => setMode("grid")}>
-                Grid
+              <Button
+                variant={mode === "grid" ? "default" : "outline"}
+                onClick={() => setMode("grid")}
+              >
+                Tabel Bulanan
               </Button>
             </div>
+            <p className="mb-3 text-sm text-slate-500">
+              Nama kamu ditandai biru. Tim yang tampil adalah rekan pada sesi
+              pelayananmu.
+            </p>
             {mode === "list" ? (
-              table(
-                personalFiltered.map((x, i) => ({ x, i })),
-                true,
-              )
+              <ScheduleTable
+                rows={personalTeamRows}
+                member={member}
+                caption="Jadwal saya dan tim per sesi"
+              />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {personalFiltered.map((x, i) => (
-                  <Card key={i}>
-                    <h3 className="font-bold">{x.date}</h3>
-                    <p className="mt-3">
-                      {x.location} · {x.service}
-                    </p>
-                    <p>
-                      {clock(x.start)}–{clock(x.end)}
-                    </p>
-                    <p className="mt-3 text-sm text-blue-700">{x.role}</p>
-                  </Card>
-                ))}
-              </div>
+              <ScheduleMatrix rows={personalTeamRows} member={member} />
             )}
           </>
         )}
@@ -695,6 +660,12 @@ export function Dashboard({
               >
                 Detail Jadwal
               </Button>
+              <Button
+                variant={teamTab === "review" ? "default" : "ghost"}
+                onClick={() => setTeamTab("review")}
+              >
+                Riwayat & Review
+              </Button>
               <select
                 className="max-w-52"
                 aria-label="Versi jadwal"
@@ -705,7 +676,16 @@ export function Dashboard({
                 <option value="draft">Draft / usulan</option>
               </select>
             </div>
-            {teamTab === "recap" ? (
+            {teamTab === "review" ? (
+              <>
+                <ScheduleReview
+                  before={schedule.reviewBaseline || []}
+                  after={schedule.draft || []}
+                  label={schedule.reviewBaselineLabel || "Jadwal sebelumnya"}
+                />
+                <ScheduleHistory history={schedule.history || []} />
+              </>
+            ) : teamTab === "recap" ? (
               <Card>
                 <p className="mb-4 text-sm text-blue-700">
                   {source === "draft" && schedule.status !== "published"
@@ -755,11 +735,17 @@ export function Dashboard({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
-                  <Button variant="outline" onClick={() => setMode("list")}>
-                    List
+                  <Button
+                    variant={mode === "list" ? "default" : "outline"}
+                    onClick={() => setMode("list")}
+                  >
+                    Tabel per Tanggal
                   </Button>
-                  <Button variant="outline" onClick={() => setMode("grid")}>
-                    Grid
+                  <Button
+                    variant={mode === "grid" ? "default" : "outline"}
+                    onClick={() => setMode("grid")}
+                  >
+                    Tabel Bulanan
                   </Button>
                 </div>
                 {canEditDraft && (
@@ -770,41 +756,23 @@ export function Dashboard({
                   </p>
                 )}
                 {mode === "grid" ? (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {[...new Set(filtered.map(({ x }) => x.date))].map(
-                      (date) => (
-                        <Card key={date}>
-                          <h3 className="mb-3 font-bold">{date}</h3>
-                          {filtered
-                            .filter(({ x }) => x.date === date)
-                            .map(({ x, i }) => (
-                              <button
-                                key={i}
-                                disabled={!canEditDraft}
-                                className="mb-2 block w-full rounded-lg bg-blue-50 p-3 text-left text-sm"
-                                onClick={() => {
-                                  setEdit(i);
-                                  setSwapTarget("");
-                                  setEditError("");
-                                }}
-                              >
-                                {x.location} {x.service} · {clock(x.start)}–
-                                {clock(x.end)}
-                                <br />
-                                {x.role} · {x.member || "Kosong"}
-                                {canEditDraft && (
-                                  <span className="ml-2 text-blue-700 underline">
-                                    Ubah
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                        </Card>
-                      ),
-                    )}
-                  </div>
+                  <ScheduleMatrix
+                    rows={filtered}
+                    editable={canEditDraft}
+                    onEdit={openAssignment}
+                    baseline={
+                      source === "draft" ? schedule.reviewBaseline : undefined
+                    }
+                  />
                 ) : (
-                  table(filtered)
+                  <ScheduleTable
+                    rows={filtered}
+                    editable={canEditDraft}
+                    onEdit={openAssignment}
+                    baseline={
+                      source === "draft" ? schedule.reviewBaseline : undefined
+                    }
+                  />
                 )}
                 <details className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
                   <summary className="font-bold">
@@ -862,67 +830,6 @@ export function Dashboard({
                 )}
               </>
             )}
-            {(view === "approval" || pending) && (
-              <Card className="mt-5">
-                <h2 className="font-bold">Perbandingan Sebelum → Sesudah</h2>
-                <div className="mt-3 overflow-x-auto">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Penugasan</th>
-                        <th>Resmi</th>
-                        <th>Usulan</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(schedule.draft || [])
-                        .filter(
-                          (x: Slot) =>
-                            !schedule.published ||
-                            schedule.published.find(
-                              (p: Slot) =>
-                                p.date === x.date &&
-                                p.location === x.location &&
-                                p.service === x.service &&
-                                p.role === x.role,
-                            )?.member !== x.member,
-                        )
-                        .map((x: Slot, i: number) => (
-                          <tr key={i}>
-                            <td>
-                              {x.date} · {x.location} {x.service} · {x.role}
-                            </td>
-                            <td>
-                              {schedule.published?.find(
-                                (p: Slot) =>
-                                  p.date === x.date &&
-                                  p.location === x.location &&
-                                  p.service === x.service &&
-                                  p.role === x.role,
-                              )?.member || "Belum ada"}
-                            </td>
-                            <td>{x.member}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            )}
-            <Card className="mt-5">
-              <h2 className="font-bold">Riwayat Perubahan Jadwal</h2>
-              <details className="mt-4">
-                <summary>Riwayat keputusan dan perubahan</summary>
-                {(schedule.history || []).map((x: Data) => (
-                  <p key={x.revision} className="py-2 text-sm">
-                    Versi {x.revision} · {x.actor} · {x.action} ·{" "}
-                    {new Date(x.created).toLocaleString("id-ID", {
-                      timeZone: "Asia/Jakarta",
-                    })}
-                  </p>
-                ))}
-              </details>
-            </Card>
           </>
         )}
         {["cash", "cash-admin"].includes(view) && (
@@ -1119,6 +1026,7 @@ export function Dashboard({
       )}
       {edit !== null && slots[edit] && (
         <Modal
+          wide
           title={
             "Ubah Petugas · " + slots[edit].location + " " + slots[edit].service
           }
@@ -1137,63 +1045,141 @@ export function Dashboard({
                   {editError}
                 </p>
               )}
-              <AssignmentPlanner
-                key={edit + ":" + schedule.revision}
-                slots={slots}
-                index={edit}
-                availability={schedule.availability || []}
-                busy={busy}
-                onSave={(data) => act("plan", data)}
-              />
-              <div className="mt-6 border-t pt-4">
-                <h3 className="font-semibold">Atau tukar dua penugasan</h3>
-                <p className="my-2 text-sm text-slate-500">
-                  Petugas di atas akan bertukar tempat dengan petugas pada
-                  penugasan yang kamu pilih.
-                </p>
-                <label className="block space-y-2">
-                  Tukar dengan
-                  <select
-                    value={swapTarget}
-                    onChange={(e) => {
-                      setSwapTarget(e.target.value);
-                      setEditError("");
-                    }}
-                  >
-                    <option value="">Pilih penugasan lain</option>
-                    {slots.map((slot, i) =>
-                      i !== edit &&
-                      slot.member &&
-                      slot.member !== slots[edit].member ? (
-                        <option key={i} value={i}>
-                          {slot.member} · {slot.date} · {slot.location}{" "}
-                          {slot.service} · {slot.role}
-                        </option>
-                      ) : null,
-                    )}
-                  </select>
-                </label>
+              <div className="my-4 flex gap-2 rounded-xl bg-blue-50 p-2">
                 <Button
-                  className="mt-3"
-                  variant="outline"
-                  disabled={swapTarget === "" || !slots[edit].member || busy}
-                  onClick={() => {
-                    try {
-                      const target = Number(swapTarget);
-                      const next = slots.map((s) => ({ ...s }));
-                      next[edit].member = slots[target].member;
-                      next[target].member = slots[edit].member;
-                      setSelected([edit, target]);
-                      setPreview(next);
-                      setEdit(null);
-                    } catch (e) {
-                      setEditError((e as Error).message);
-                    }
-                  }}
+                  variant={editMode === "replace" ? "default" : "ghost"}
+                  onClick={() => setEditMode("replace")}
                 >
-                  Lihat Hasil Pertukaran
+                  Ganti Petugas
+                </Button>
+                <Button
+                  variant={editMode === "swap" ? "default" : "ghost"}
+                  onClick={() => setEditMode("swap")}
+                >
+                  Tukar Petugas
                 </Button>
               </div>
+              {editMode === "replace" ? (
+                <AssignmentPlanner
+                  key={edit + ":" + schedule.revision}
+                  slots={slots}
+                  index={edit}
+                  availability={schedule.availability || []}
+                  busy={busy}
+                  onSave={(data) => act("plan", data)}
+                />
+              ) : (
+                <div className="space-y-4">
+                  <h3 className="font-semibold">
+                    Pilih dua penugasan untuk ditukar
+                  </h3>
+                  <p className="my-2 text-sm text-slate-500">
+                    Petugas di atas akan bertukar tempat dengan petugas pada
+                    penugasan yang kamu pilih.
+                  </p>
+                  <label className="block space-y-2">
+                    Penugasan kiri
+                    <select
+                      value={edit}
+                      onChange={(e) => {
+                        setEdit(Number(e.target.value));
+                        setSwapTarget("");
+                        setEditError("");
+                      }}
+                    >
+                      {slots.map((slot, i) => (
+                        <option key={i} value={i}>
+                          {slot.member || "Kosong"} · {slot.date} ·{" "}
+                          {slot.location} {slot.service} · {slot.role}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Input
+                    aria-label="Cari pasangan tukar"
+                    placeholder="Cari nama, lokasi, atau tanggal pasangan tukar"
+                    value={swapSearch}
+                    onChange={(e) => setSwapSearch(e.target.value)}
+                  />
+                  <label className="block space-y-2">
+                    Penugasan kanan
+                    <select
+                      value={swapTarget}
+                      onChange={(e) => {
+                        setSwapTarget(e.target.value);
+                        setEditError("");
+                      }}
+                    >
+                      <option value="">Pilih penugasan lain</option>
+                      {slots.map((slot, i) =>
+                        i !== edit &&
+                        slot.member &&
+                        slot.member !== slots[edit].member &&
+                        (!swapSearch ||
+                          [
+                            slot.member,
+                            slot.date,
+                            slot.location,
+                            slot.service,
+                            slot.role,
+                          ]
+                            .join(" ")
+                            .toLowerCase()
+                            .includes(swapSearch.toLowerCase())) ? (
+                          <option key={i} value={i}>
+                            {slot.member} · {slot.date} · {slot.location}{" "}
+                            {slot.service} · {slot.role}
+                          </option>
+                        ) : null,
+                      )}
+                    </select>
+                  </label>
+                  <div className="mt-4">
+                    {swapTarget !== "" && slots[Number(swapTarget)] ? (
+                      <>
+                        <SwapColumns
+                          left={slots[edit]}
+                          right={slots[Number(swapTarget)]}
+                          onSwap={() => prepareSwap(edit, Number(swapTarget))}
+                        />
+                        <div className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                          <b>Hasil setelah ditukar</b>
+                          <p className="mt-2">
+                            {slots[edit].member} →{" "}
+                            {slots[Number(swapTarget)].location}{" "}
+                            {slots[Number(swapTarget)].service} ·{" "}
+                            {slots[Number(swapTarget)].role}
+                          </p>
+                          <p className="mt-1">
+                            {slots[Number(swapTarget)].member} →{" "}
+                            {slots[edit].location} {slots[edit].service} ·{" "}
+                            {slots[edit].role}
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <AssignmentCard
+                        slot={slots[edit]}
+                        label="Penugasan kiri · pilih pasangan di kanan"
+                      />
+                    )}
+                  </div>
+                  <Button
+                    className="mt-3"
+                    variant="outline"
+                    disabled={swapTarget === "" || !slots[edit].member || busy}
+                    onClick={() => {
+                      try {
+                        prepareSwap(edit, Number(swapTarget));
+                      } catch (e) {
+                        setEditError((e as Error).message);
+                      }
+                    }}
+                  >
+                    Lihat Hasil Pertukaran
+                  </Button>
+                </div>
+              )}
             </>
           ) : (
             <p className="mt-4 text-sm">
@@ -1205,6 +1191,7 @@ export function Dashboard({
       )}
       {preview && (
         <Modal
+          wide
           title="Konfirmasi Pertukaran Petugas"
           close={() => setPreview(null)}
         >
@@ -1216,14 +1203,12 @@ export function Dashboard({
               {editError}
             </p>
           )}
-          {selected.map((i) => (
-            <p key={i} className="border-b py-3">
-              {slots[i].date} · {slots[i].location} {slots[i].service} ·{" "}
-              {slots[i].role}
-              <br />
-              {slots[i].member} → <b>{preview[i].member}</b>
-            </p>
-          ))}
+          <ChangeCards
+            changes={assignmentChanges(
+              selected.map((i) => slots[i]),
+              selected.map((i) => preview[i]),
+            )}
+          />
           <p className="my-4 text-sm text-slate-500">
             Perubahan disimpan ke usulan jadwal dan akan diperiksa kembali.
             Jadwal resmi menunggu persetujuan Evan.
@@ -1250,7 +1235,9 @@ export function Modal({
   title,
   close,
   children,
+  wide = false,
 }: {
+  wide?: boolean;
   title: string;
   close: () => void;
   children: React.ReactNode;
@@ -1266,7 +1253,10 @@ export function Modal({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/50" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100%-32px)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl bg-white p-6 shadow-2xl"
+          className={
+            "fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 " +
+            (wide ? "max-w-3xl" : "max-w-xl")
+          }
         >
           <header className="mb-5 flex items-center justify-between">
             <Dialog.Title className="text-xl font-bold">{title}</Dialog.Title>

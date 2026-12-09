@@ -1,3 +1,4 @@
+import {historyView} from './schedule-diff.js';
 import {assignmentFeedback} from './assignment-plan.js';
 import {MEMBER_ROLES, summary, dailyLocationChanges, isUnavailable} from './scheduler.js';
 
@@ -32,7 +33,9 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
     travelWarnings:manager?feedback.warnings:undefined,
     candidates:manager&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
     availability:manager?availability:undefined, requests:manager?requests:undefined,
-    history:manager?history:undefined
+    reviewBaseline:manager?published||record?.reviewBaseline||[]:undefined,
+    reviewBaselineLabel:manager?(published?'Jadwal resmi':'Hasil generate awal'):undefined,
+    history:manager?historyView(history):undefined
   };
 }
 

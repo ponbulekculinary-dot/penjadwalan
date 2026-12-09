@@ -1,5 +1,6 @@
 import {normalizedServices,selectedServices} from './availability.js';
 import {saveServiceRules} from './service-rules.js';
+import {snapshotDraft} from './schedule-diff.js';
 import {assignmentFeedback,planAssignments} from './assignment-plan.js';
 import {scheduleView, swapAssignments, rotateAssignments} from './schedule-view.js';
 import {generate, summary, validateAssignment, isUnavailable, MEMBER_ROLES} from './scheduler.js';
@@ -88,13 +89,14 @@ async function handleApi(request, env) {
     if (!validMonth(month)) return fail(400, 'Bulan tidak valid.');
     const record = await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
     const manager = ['EMEN','EVAN'].includes(member);
-    const [availability,requests,history,epoch] = manager ? await Promise.all([
+    const [availability,requests,history,epoch,baseline] = manager ? await Promise.all([
       scheduleAvailability(env,month),
       env.DB.prepare('SELECT * FROM requests WHERE day LIKE ?').bind(month+'-%').all(),
-      env.DB.prepare('SELECT revision,actor,action,created FROM schedule_history WHERE month=? ORDER BY revision DESC LIMIT 50').bind(month).all(),
-      env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first()
-    ]) : [[],{results:[]},{results:[]},{value:0}];
-    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at}:null,member,availability,requests.results,history.results,epoch.value)});
+      env.DB.prepare('SELECT revision,actor,action,created,before_json,after_json FROM schedule_history WHERE month=? ORDER BY revision DESC LIMIT 50').bind(month).all(),
+      env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first(),
+      env.DB.prepare("SELECT after_json FROM schedule_history WHERE month=? AND action='generate' ORDER BY revision DESC LIMIT 1").bind(month).first()
+    ]) : [[],{results:[]},{results:[]},{value:0},null];
+    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at}:null,member,availability,requests.results,history.results,epoch.value)});
   }
 
   if(request.method==='GET'&&path==='/api/generation-members'){

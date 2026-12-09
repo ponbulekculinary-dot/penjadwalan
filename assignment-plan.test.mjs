@@ -142,6 +142,18 @@ export async function assignmentPlanScenario(call, db) {
   assert.equal(s.travelWarnings.length, 1);
   assert.equal(s.issues.length, 0);
   assert.ok(s.history.some((x) => x.actor === "EMEN" && x.action === "plan"));
+  assert.ok(
+    s.history.some((x) =>
+      x.changes.some(
+        (c) => c.before?.member === "DEDY" && c.after?.member === "ANDRE",
+      ),
+    ),
+  );
+  assert.deepEqual(
+    s.reviewBaseline.map((x) => x.member),
+    ["AGUS", "ANDRE", "DEDY"],
+  );
+  assert.equal((await get("AYU")).reviewBaseline, undefined);
   assert.equal((await act("EMEN", "submit")).status, 200);
   assert.equal(
     (await act("EVAN", "approve")).status,

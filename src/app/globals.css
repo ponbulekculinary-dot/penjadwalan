@@ -63,3 +63,67 @@ a:focus-visible {
   outline: 2px solid #155eef;
   outline-offset: 3px;
 }
+
+.schedule-readable th,
+.schedule-readable td {
+  border: 1px solid #e2e8f0;
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+.schedule-readable thead th {
+  padding: 12px;
+  background: #eaf2ff;
+  color: #334155;
+  font-size: 12px;
+}
+.schedule-readable .schedule-date-cell {
+  min-width: 160px;
+  width: 20%;
+  background: #f8fbff;
+  color: #334155;
+  font-weight: 600;
+}
+.schedule-date-cell svg {
+  margin-bottom: 8px;
+  color: #2563eb;
+}
+.schedule-readable .schedule-day-start > * {
+  border-top: 2px solid #c9daf5;
+}
+.schedule-role-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.schedule-matrix td {
+  text-align: center;
+}
+.schedule-matrix td button {
+  font-size: 12px;
+}
+.schedule-scroll {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+@media print {
+  .schedule-scroll {
+    overflow: visible;
+  }
+  .schedule-readable {
+    min-width: 0;
+    font-size: 10px;
+  }
+  .schedule-readable button svg {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .schedule-daily th,
+  .schedule-daily td {
+    padding: 8px 6px;
+  }
+  .schedule-daily td button {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
