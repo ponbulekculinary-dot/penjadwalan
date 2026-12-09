@@ -29,6 +29,7 @@ import {
 } from "./schedule-review";
 import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
+import { ScheduleStatus, ScheduleStatusBadge } from "./schedule-status";
 import { AvailabilityForm } from "./availability-form";
 import { SERVICE_RULES, type Slot } from "@/lib/scheduler";
 type Data = Record<string, any>;
@@ -105,6 +106,10 @@ export function Dashboard({
     [reminder, setReminder] = useState(false),
     [reminded, setReminded] = useState(false),
     [notice, setNotice] = useState("");
+  const [overview, setOverview] = useState<Data>({
+    records: [],
+    latestFinalMonth: null,
+  });
   const [teamTab, setTeamTab] = useState("recap"),
     [mode, setMode] = useState("list"),
     [source, setSource] = useState("published"),
@@ -130,17 +135,21 @@ export function Dashboard({
     setLoading(true);
     setError("");
     try {
-      const [a, b, c, d] = await Promise.all([
+      const [a, b, c, d, e] = await Promise.all([
         api("state"),
         api("schedule?month=" + month),
         api("dues"),
         api("availability-locks"),
+        manager
+          ? api("schedule-overview")
+          : Promise.resolve({ records: [], latestFinalMonth: null }),
       ]);
       if (request !== requestCount.current) return;
       setData(a);
       setSchedule(b);
       setDues(c);
       setLocks(d);
+      setOverview(e);
       if (member === "EMEN")
         setMembers((await api("generation-members")).members);
       if (!reminderChecked.current) {
@@ -183,7 +192,13 @@ export function Dashboard({
       setEdit(null);
       setPreview(null);
       await reload();
-      setNotice("Perubahan tersimpan. Jadwal resmi mengikuti keputusan Evan.");
+      setNotice(
+        action === "submit"
+          ? "Jadwal sudah dikirim. Status: Menunggu persetujuan Evan."
+          : action === "approve"
+            ? "Jadwal disetujui dan final. Bulan ini dikunci."
+            : "Perubahan tersimpan. Cek status dan riwayat jadwal di bawah.",
+      );
     } catch (e) {
       if (edit !== null || preview) setEditError((e as Error).message);
       else setError((e as Error).message);
@@ -294,6 +309,7 @@ export function Dashboard({
   }
   const canEditDraft =
     manager &&
+    !schedule.published &&
     ["draft", "pending"].includes(schedule.status) &&
     source === "draft";
   const personalSessionKeys = new Set(
@@ -565,24 +581,45 @@ export function Dashboard({
         )}
         {["team", "generate", "approval"].includes(view) && manager && (
           <>
+            {view === "generate" && (
+              <ScheduleStatus
+                records={overview.records || []}
+                selectedMonth={month}
+                history={schedule.history || []}
+                onSelect={(value: string) => {
+                  setMonth(value);
+                  setSource("published");
+                  setTeamTab("review");
+                }}
+                latestFinalMonth={overview.latestFinalMonth}
+                onNext={(value: string) => {
+                  setMonth(value);
+                  setSource("draft");
+                  setTeamTab("detail");
+                }}
+              />
+            )}
             {controls}
             <Card>
               <div className="flex flex-wrap gap-3">
                 <p className="mr-auto font-bold">
-                  {pending && schedule.published
-                    ? "Menunggu Persetujuan Ulang"
-                    : schedule.status || "Belum dibuat"}
+                  <ScheduleStatusBadge
+                    status={schedule.status}
+                    action={schedule.history?.[0]?.action}
+                  />
                 </p>
-                {member === "EMEN" && !pending && (
-                  <Button disabled={busy} onClick={() => act("generate")}>
-                    Generate Jadwal
-                  </Button>
-                )}
-                {member === "EMEN" && schedule.status === "published" && (
-                  <Button disabled={busy} onClick={() => act("revise")}>
-                    Edit Jadwal Resmi
-                  </Button>
-                )}
+                {member === "EMEN" &&
+                  !pending &&
+                  !schedule.published &&
+                  (!overview.latestFinalMonth ||
+                    month > overview.latestFinalMonth) && (
+                    <Button
+                      disabled={busy || loading}
+                      onClick={() => act("generate")}
+                    >
+                      Generate Jadwal
+                    </Button>
+                  )}
                 {member === "EMEN" && schedule.status === "draft" && (
                   <Button
                     disabled={busy || (schedule.issues || []).length > 0}
@@ -613,8 +650,10 @@ export function Dashboard({
                 )}
               </div>
               <p className="mt-3 text-sm text-slate-500">
-                Versi {schedule.revision || 0}. Jadwal resmi tetap berlaku
-                hingga revisi disetujui.
+                Versi {schedule.revision || 0}.{" "}
+                {schedule.published
+                  ? "Jadwal final dikunci dan tidak dapat diedit atau digenerate ulang."
+                  : "Setiap perubahan tersimpan sebagai versi baru. Jadwal belum final hingga Evan menyetujui."}
               </p>
               {schedule.approvalNote && (
                 <p className="mt-3 text-sm">

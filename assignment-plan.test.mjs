@@ -161,23 +161,9 @@ export async function assignmentPlanScenario(call, db) {
     "acknowledged tight travel publishes unchanged",
   );
   const firstPublished = (await get()).published;
-  assert.equal((await act("EMEN", "revise")).status, 200);
-  assert.equal((await act("EMEN", "submit")).status, 200);
-  const stale = await get();
-  assert.equal(
-    (await act("EVAN", "plan", { changes: [{ index: 1, member: "AGUS" }] }))
-      .status,
-    200,
-  );
-  assert.equal((await get()).status, "pending");
+  assert.equal((await act("EMEN", "revise")).status, 409);
+  assert.equal((await act("EMEN", "generate")).status, 409);
   assert.deepEqual((await get()).published, firstPublished);
-  assert.equal((await act("EVAN", "approve", {}, stale)).status, 409);
-  assert.equal((await act("EVAN", "approve")).status, 200);
-  const official = (await get()).published;
-  assert.deepEqual(
-    official.map((s) => s.member),
-    ["ANDRE", "AGUS", "DEDY"],
-  );
   assert.equal((await act("EMEN", "plan", { changes })).status, 409);
   assert.equal((await get("AYU")).travelWarnings, undefined);
 }

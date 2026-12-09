@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {d1,migrate,seed,client} from './test-support.mjs';import {swapAssignments} from './schedule-view.js';
-test('monthly lock before/pending/approved; DB bypass; exchange; swap and reapproval',async()=>{
+test('monthly lock before/pending/approved; DB bypass; exchange; immutable final schedules and next month',async()=>{
  const db=new DatabaseSync(':memory:');migrate(db);seed(db,'LockTestOnly!2026');const call=client({DB:d1(db)});for(const user of ['EMEN','EVAN','AYU','BOWO'])await call(user,'/api/login',{username:user,password:'LockTestOnly!2026'});
  const get=async(user='EMEN')=>(await call(user,'/api/schedule?month=2026-11')).body;
  const act=async(user,action,extra={})=>{const s=await get();return call(user,'/api/schedule/'+action,{month:'2026-11',revision:s.revision,availabilityRevision:s.availabilityRevision,...extra})};
@@ -14,7 +14,16 @@ test('monthly lock before/pending/approved; DB bypass; exchange; swap and reappr
  assert.equal((await call('AYU','/api/exchanges',{date:'2026-11-22',note:'Sudah sepakat bertukar dengan Evan; mohon Emen review.'})).status,410);
  assert.equal((await call('EMEN','/api/exchanges')).body.records.length,0);assert.equal((await call('BOWO','/api/exchanges')).body.records.length,0);
  await act('EMEN','submit');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);await act('EVAN','approve');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);
- const official=(await get()).published;await act('EMEN','revise');let pair,s=await get();outer:for(let a=0;a<s.draft.length;a++)for(let b=a+1;b<s.draft.length;b++){try{swapAssignments(s.draft,a,b,s.availability);pair={index:a,targetIndex:b};break outer}catch{}}
- assert.equal((await act('EMEN','swap',pair)).status,200);await act('EMEN','submit');assert.deepEqual((await get()).published,official);await act('EVAN','reject',{note:'Periksa kembali'});assert.deepEqual((await get()).published,official);await act('EMEN','submit');await act('EVAN','approve');assert.notDeepEqual((await get()).published,official);
+ const official=(await get()).published;
+ for(const action of ['revise','generate','assign','plan','swap','rotate','submit'])assert.equal((await act('EMEN',action)).status,409);
+ assert.deepEqual((await get()).published,official);
+ assert.throws(()=>db.prepare("UPDATE schedules SET status='draft' WHERE month='2026-11'").run(),/SCHEDULE_FINAL_LOCKED/);
+ assert.throws(()=>db.prepare("DELETE FROM schedules WHERE month='2026-11'").run(),/SCHEDULE_FINAL_LOCKED/);
+ const older=(await call('EMEN','/api/schedule?month=2026-10')).body;
+ assert.equal((await call('EMEN','/api/schedule/generate',{month:'2026-10',revision:older.revision,availabilityRevision:older.availabilityRevision})).status,409);
+ const next=(await call('EMEN','/api/schedule?month=2026-12')).body;
+ assert.equal((await call('EMEN','/api/schedule/generate',{month:'2026-12',revision:next.revision,availabilityRevision:next.availabilityRevision})).status,200);
+ const overview=await call('EMEN','/api/schedule-overview');assert.equal(overview.status,200);assert.equal(overview.body.latestFinalMonth,'2026-11');assert.equal(overview.body.records.length,2);assert.ok(overview.body.records.find(x=>x.month==='2026-11').submitted_at);
+ assert.equal((await call('AYU','/api/schedule-overview')).status,403);
  assert.equal(db.prepare("SELECT count(*) n FROM availability WHERE day='2026-11-15'").get().n,1);assert.equal(db.prepare("SELECT count(*) n FROM requests WHERE member='AYU'").get().n,1);db.close();
 });

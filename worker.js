@@ -99,6 +99,16 @@ async function handleApi(request, env) {
     return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at}:null,member,availability,requests.results,history.results,epoch.value)});
   }
 
+  if(request.method==='GET'&&path==='/api/schedule-overview'){
+    const member=await memberFromSession(request,env);
+    if(!['EMEN','EVAN'].includes(member))return fail(member?403:401,'Hanya Emen dan Evan yang dapat melihat status seluruh jadwal.');
+    const records=await env.DB.prepare(`SELECT s.month,s.status,s.revision,s.updated_by,s.action,s.approval_note,s.generated_at,s.published_at,s.approved_by,
+      (SELECT MAX(created) FROM schedule_history h WHERE h.month=s.month) AS updated_at,
+      (SELECT MAX(created) FROM schedule_history h WHERE h.month=s.month AND h.action='submit') AS submitted_at
+      FROM schedules s ORDER BY s.month DESC`).all();
+    const final=await env.DB.prepare('SELECT month FROM schedules WHERE published_json IS NOT NULL ORDER BY month DESC LIMIT 1').first();
+    return json({records:records.results,latestFinalMonth:final?.month||null});
+  }
   if(request.method==='GET'&&path==='/api/generation-members'){
     const member=await memberFromSession(request,env);if(member!=='EMEN')return fail(member?403:401,'Hanya Emen yang dapat mengelola anggota penjadwalan.');
     return json({members:(await env.DB.prepare('SELECT name,schedule_active FROM users ORDER BY name').all()).results});
@@ -191,6 +201,8 @@ async function handleApi(request, env) {
     if (manual?!['EMEN','EVAN'].includes(member):member!==(['approve','reject'].includes(action)?'EVAN':'EMEN')) return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
     if (!validMonth(month)||!Number.isInteger(data.revision)||!Number.isInteger(data.availabilityRevision)) return fail(400,'Muat ulang jadwal sebelum menyimpan.');
     const record=await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
+    if(record?.published_json)return json({error:'Jadwal bulan ini sudah final dan dikunci. Buat jadwal untuk bulan berikutnya.',code:'SCHEDULE_FINAL_LOCKED',month},409);
+    if(action==='generate'){const final=await env.DB.prepare('SELECT month FROM schedules WHERE published_json IS NOT NULL ORDER BY month DESC LIMIT 1').first();if(final&&month<=final.month)return fail(409,'Bulan ini sudah ditutup. Generate hanya untuk bulan setelah '+final.month+'.');}
     if ((record?.revision||0)!==data.revision) return fail(409,'Jadwal telah berubah. Muat ulang dan review versi terbaru.');
     const epoch=await env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first();
     if (epoch.value!==data.availabilityRevision) return fail(409,'Ketersediaan tim berubah. Muat ulang dan review kembali.');
