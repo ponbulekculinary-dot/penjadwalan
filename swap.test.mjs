@@ -43,13 +43,13 @@ test('API swap is one audited write, supports undo, protects permissions, versio
   for(const u of ['EMEN','EVAN','DEDY'])assert.equal((await call(u,'/api/login',{username:u,password:'SwapIntegration!2026'})).status,200);
   const get=async()=>(await call('EMEN','/api/schedule?month='+month)).body;
   const swap=async(user='EMEN',overrides={})=>call(user,'/api/schedule/swap',{month,index:a,targetIndex:b,revision:1,availabilityRevision:0,...overrides});
-  assert.equal((await swap('EVAN')).status,403);assert.equal((await swap('DEDY')).status,403);
+  assert.equal((await swap('DEDY')).status,403);
   const before=await get();assert.equal((await swap('EMEN',{targetIndex:index('MOI','IR 2')})).status,409);assert.equal((await get()).revision,1);
   assert.equal((await swap()).status,200);let after=await get();assert.equal(after.revision,2);assert.equal(after.draft[a].member,'EMEN');assert.equal(after.draft[b].member,'EVAN');assert.deepEqual(after.published,before.published);assert.equal(after.history[0].action,'swap');
   const audit=db.prepare('SELECT * FROM schedule_history WHERE revision=2').get();assert.deepEqual(JSON.parse(audit.before_json).draft,slots);assert.deepEqual(JSON.parse(audit.after_json).draft,after.draft);
   assert.equal((await swap()).status,409);assert.equal((await get()).revision,2);
   assert.equal((await swap('EMEN',{revision:2})).status,200);assert.deepEqual((await get()).draft,slots);
   await call('DEDY','/api/availability',{kind:'day',date:'2026-12-02'});assert.equal((await swap('EMEN',{revision:3})).status,409);assert.equal((await get()).revision,3);
-  db.prepare("UPDATE schedules SET status='pending',revision=revision+1 WHERE month=?").run(month);assert.equal((await swap('EMEN',{revision:4,availabilityRevision:1})).status,409);
+  db.prepare("UPDATE schedules SET status='pending',revision=revision+1 WHERE month=?").run(month);assert.equal((await swap('EVAN',{revision:4,availabilityRevision:1})).status,200);
  }finally{db.close()}
 });

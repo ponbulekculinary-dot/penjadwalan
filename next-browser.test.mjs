@@ -71,7 +71,7 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
       .filter({ hasText: "Username atau password" })
       .waitFor();
     await login("AYU");
-    assert.equal((await call('health')).body.ready,true);
+    assert.equal((await call("health")).body.ready, true);
     assert.equal(
       (
         await call("leave-dates", {
@@ -91,22 +91,24 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
       .getByRole("button", { name: "Ketersediaan & Izin", exact: true })
       .click();
     await p.screenshot({ path: out + "/availability.png", fullPage: true });
-    await p.getByRole("tab", { name: "Izin / Request", exact: true }).click();
-    await p.getByLabel("Tanggal Izin", { exact: true }).fill("2026-12-13");
     await p
-      .getByRole("button", { name: "Tambah Tanggal", exact: true })
-      .click();
+      .getByRole("combobox", { name: "Jenis Pengajuan", exact: true })
+      .selectOption("day");
+    await p.getByLabel("Bulan", { exact: true }).fill("2026-12");
     await p
-      .getByRole("button", { name: "Ajukan Request", exact: true })
+      .getByRole("checkbox", { name: "Minggu ke-2 · 13 Des 2026" })
+      .check();
+    await p
+      .getByRole("button", { name: "Simpan Pengajuan", exact: true })
       .click();
     await p
       .getByRole("status")
-      .filter({ hasText: "Request tersimpan" })
+      .filter({ hasText: "Seluruh tanggal izin tersimpan" })
       .waitFor();
     assert.ok(
       (await call("state")).body.leaves.some((x) => x.day === "2026-12-13"),
     );
-    await p.screenshot({path:out+'/availability.png',fullPage:true});
+    await p.screenshot({ path: out + "/availability.png", fullPage: true });
     await logout();
     await login("EMEN");
     assert.equal(
@@ -138,7 +140,7 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
           note: "Agreed fixture exchange",
         })
       ).status,
-      201,
+      410,
     );
     await p
       .getByRole("button", { name: "Generate Jadwal", exact: true })
@@ -152,7 +154,11 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
     assert.equal((await act("approve")).status, 403);
     await logout();
     await login("EVAN");
-    assert.equal((await act("swap", { index: 0, targetIndex: 1 })).status, 403);
+    s = await get();
+    assert.equal(
+      (await act("assign", { index: 0, member: s.draft[0].member })).status,
+      200,
+    );
     assert.equal((await act("approve")).status, 200);
     const official = (await get()).published;
     await p
@@ -279,12 +285,41 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
     );
-    const cookie=(await context.cookies()).map(x=>x.name+'='+x.value).join('; ');
-    const csrf=await fetch('http://localhost:3000/api/dues',{method:'POST',headers:{Cookie:cookie,Origin:'https://untrusted.example','Content-Type':'application/json'},body:JSON.stringify({member:'AYU',periods:[]})});assert.equal(csrf.status,403);
-    assert.equal((await call('password',{current:password,next:password+'Changed'})).status,200);
-    await logout();await login('AYU',password+'Changed');
-    if(await p.getByRole('dialog',{name:'Pengingat Uang Kas'}).count())await p.getByRole('button',{name:'Mengerti',exact:true}).click();
-    assert.equal((await call('password',{current:password+'Changed',next:password})).status,200);
+    const cookie = (await context.cookies())
+      .map((x) => x.name + "=" + x.value)
+      .join("; ");
+    const csrf = await fetch("http://localhost:3000/api/dues", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://untrusted.example",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ member: "AYU", periods: [] }),
+    });
+    assert.equal(csrf.status, 403);
+    assert.equal(
+      (
+        await call("password", {
+          current: password,
+          next: password + "Changed",
+        })
+      ).status,
+      200,
+    );
+    await logout();
+    await login("AYU", password + "Changed");
+    if (await p.getByRole("dialog", { name: "Pengingat Uang Kas" }).count())
+      await p.getByRole("button", { name: "Mengerti", exact: true }).click();
+    assert.equal(
+      (
+        await call("password", {
+          current: password + "Changed",
+          next: password,
+        })
+      ).status,
+      200,
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

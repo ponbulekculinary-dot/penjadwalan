@@ -37,6 +37,7 @@ export function allowedServices(entry){
 export function isUnavailable(member,slot,availability){
   return availability.some(x=>x.member===member&&(
     x.kind==='month_services'&&x.month===slot.date.slice(0,7)&&!allowedServices(x).some(s=>s.location===slot.location&&s.service===slot.service) ||
+    x.kind==='day_services'&&x.day===slot.date&&!allowedServices(x).some(s=>s.location===slot.location&&s.service===slot.service) ||
     x.kind==='day'&&x.day===slot.date ||
     x.kind==='month_off'&&x.month===slot.date.slice(0,7) ||
     x.kind==='month_morning'&&x.month===slot.date.slice(0,7)&&(

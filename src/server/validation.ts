@@ -9,6 +9,31 @@ const member = z.string().min(1).max(64),
       return !isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === x;
     });
 export const inputSchemas: Record<string, z.ZodType> = {
+  "/api/schedule/plan": schedulePlanInput(),
+  "/api/service-rules": z
+    .object({
+      period: z.enum(["month", "week", "session"]),
+      intent: z.enum(["only", "prefer", "unavailable"]),
+      month: month.optional(),
+      dates: z
+        .array(date)
+        .min(1)
+        .max(31)
+        .refine((x) => new Set(x).size === x.length)
+        .optional(),
+      location: z.enum(["", "MOI", "Tamsir"]).optional(),
+      services: z
+        .array(
+          z.object({
+            location: z.enum(["MOI", "Tamsir"]),
+            service: z.enum(["IR 1", "IR 2", "IR 3", "IR 4"]),
+          }),
+        )
+        .min(1)
+        .max(7),
+      note: z.string().max(500).optional(),
+    })
+    .refine((x) => (x.period === "month" ? !!x.month : !!x.dates)),
   "/api/dues": z.object({
     member,
     periods: z
@@ -67,3 +92,22 @@ export const scheduleInput = z
     availabilityRevision: z.number().int().nonnegative(),
   })
   .passthrough();
+
+function schedulePlanInput() {
+  return z.object({
+    month,
+    revision: z.number().int().nonnegative(),
+    availabilityRevision: z.number().int().nonnegative(),
+    changes: z
+      .array(
+        z.object({
+          index: z.number().int().nonnegative(),
+          member: member.nullable(),
+        }),
+      )
+      .min(1)
+      .max(200),
+    acknowledgeTravel: z.boolean().optional(),
+    note: z.string().trim().max(500).optional(),
+  });
+}

@@ -1,3 +1,5 @@
+import {historyView} from './schedule-diff.js';
+import {assignmentFeedback} from './assignment-plan.js';
 import {MEMBER_ROLES, summary, dailyLocationChanges, isUnavailable} from './scheduler.js';
 
 export function assignmentReason(member, slot, slots, availability, index) {
@@ -16,7 +18,8 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
   const clean=s=>({date:s.date,location:s.location,service:s.service,start:s.start,end:s.end,role:s.role,member:s.member});
   const totals=published?summary(published).totals:null;
   const report=manager&&draft?summary(draft,requests):null;
-  const issues=manager&&draft?draft.flatMap((s,i)=>{const reason=s.member?assignmentReason(s.member,s,draft,availability,i):'Slot kosong';return reason?[{index:i,reason}]:[]}):[];
+  const feedback=manager&&draft?assignmentFeedback(draft,availability):{hard:[],warnings:[]};
+  const issues=feedback.hard.map(x=>({index:x.index,reason:x.message})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message})));
   return {
     status:manager?record?.status||null:published?'published':null,
     revision:manager?record?.revision||0:undefined, availabilityRevision:manager?availabilityRevision:undefined,
@@ -27,9 +30,12 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
     counts:published?Object.fromEntries(Object.keys(MEMBER_ROLES).map(n=>[n,published.filter(s=>s.member===n).length])):null,
     ownPK:totals?.[member]??null,totals:manager?totals:null,publishedAt:record?.publishedAt||null,
     issues:manager?issues:undefined,
-    candidates:member==='EMEN'&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
+    travelWarnings:manager?feedback.warnings:undefined,
+    candidates:manager&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
     availability:manager?availability:undefined, requests:manager?requests:undefined,
-    history:manager?history:undefined
+    reviewBaseline:manager?published||record?.reviewBaseline||[]:undefined,
+    reviewBaselineLabel:manager?(published?'Jadwal resmi':'Hasil generate awal'):undefined,
+    history:manager?historyView(history):undefined
   };
 }
 
