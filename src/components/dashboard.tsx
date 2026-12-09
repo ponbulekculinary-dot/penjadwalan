@@ -556,7 +556,12 @@ export function Dashboard({
           </>
         )}
         {view === "availability" && (
-          <AvailabilityForm data={data} locks={locks} reload={reload} />
+          <AvailabilityForm
+            data={data}
+            locks={locks}
+            reload={reload}
+            member={member}
+          />
         )}
         {["team", "generate", "approval"].includes(view) && manager && (
           <>

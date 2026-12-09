@@ -10,6 +10,35 @@ const member = z.string().min(1).max(64),
     });
 export const inputSchemas: Record<string, z.ZodType> = {
   "/api/schedule/plan": schedulePlanInput(),
+  "/api/availability-submission": z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("month_off"),
+      month,
+      note: z.string().max(500),
+    }),
+    z.object({
+      kind: z.literal("weekly"),
+      month,
+      note: z.string().max(500),
+      rules: z
+        .array(
+          z.object({
+            date,
+            mode: z.enum(["off", "limited"]),
+            services: z
+              .array(
+                z.object({
+                  location: z.enum(["MOI", "Tamsir"]),
+                  service: z.enum(["IR 1", "IR 2", "IR 3", "IR 4"]),
+                }),
+              )
+              .max(7),
+          }),
+        )
+        .min(1)
+        .max(5),
+    }),
+  ]),
   "/api/service-rules": z
     .object({
       period: z.enum(["month", "week", "session"]),
