@@ -25,7 +25,7 @@ export async function dispatch(
   }
   if (request.method === "POST") {
     const required = path.startsWith("/api/schedule/")
-      ? ["assign", "swap", "rotate"].includes(path.split("/").pop()!)
+      ? ["assign", "plan", "swap", "rotate"].includes(path.split("/").pop()!)
         ? "MANAGERS"
         : ["approve", "reject"].includes(path.split("/").pop()!)
           ? "EVAN"

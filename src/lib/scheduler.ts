@@ -43,3 +43,6 @@ export const SERVICE_RULES = engine.SERVICE_RULES as Array<{
   end: number;
   roles: string[];
 }>;
+
+export { assignmentFeedback, planAssignments } from "../../assignment-plan.js";
+export const MEMBER_ROLES = engine.MEMBER_ROLES as Record<string, string[]>;

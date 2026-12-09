@@ -1,5 +1,6 @@
 import {normalizedServices,selectedServices} from './availability.js';
 import {saveServiceRules} from './service-rules.js';
+import {assignmentFeedback,planAssignments} from './assignment-plan.js';
 import {scheduleView, swapAssignments, rotateAssignments} from './schedule-view.js';
 import {generate, summary, validateAssignment, isUnavailable, MEMBER_ROLES} from './scheduler.js';
 
@@ -56,10 +57,8 @@ async function scheduleAvailability(env, month) {
   return (await env.DB.prepare("SELECT * FROM availability WHERE day LIKE ? OR month=?").bind(month+'-%', month).all()).results;
 }
 function invalidScheduledSlots(slots, availability) {
-  return slots.some((slot, index) => !slot.member || isUnavailable(slot.member, slot, availability) || (() => {
-    try { validateAssignment(slots, index, slot.member, availability); return false; }
-    catch { return true; }
-  })());
+  const feedback=assignmentFeedback(slots,availability);
+  return feedback.hard.length>0||feedback.warnings.some(x=>!x.acknowledged);
 }
 async function readBody(request) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) return null;
@@ -185,8 +184,8 @@ async function handleApi(request, env) {
   }
   if (path.startsWith('/api/schedule/')) {
     const action=path.split('/').pop(), month=data.month;
-    if (!['generate','revise','assign','swap','rotate','submit','approve','reject'].includes(action)) return fail(404,'Endpoint tidak ditemukan.');
-    const manual=['assign','swap','rotate'].includes(action);
+    if (!['generate','revise','assign','plan','swap','rotate','submit','approve','reject'].includes(action)) return fail(404,'Endpoint tidak ditemukan.');
+    const manual=['assign','plan','swap','rotate'].includes(action);
     if (manual?!['EMEN','EVAN'].includes(member):member!==(['approve','reject'].includes(action)?'EVAN':'EMEN')) return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
     if (!validMonth(month)||!Number.isInteger(data.revision)||!Number.isInteger(data.availabilityRevision)) return fail(400,'Muat ulang jadwal sebelum menyimpan.');
     const record=await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
@@ -206,6 +205,7 @@ async function handleApi(request, env) {
     } else {
       if (!slots) return fail(404,'Buat draft jadwal dulu.');
       if (manual?!['draft','pending'].includes(status):status!==(['approve','reject'].includes(action)?'pending':'draft')) return fail(409,'Status jadwal berubah atau sedang terkunci untuk review.');
+      if(action==='plan'){try{slots=planAssignments(slots,data.changes,availability,{acknowledgeTravel:data.acknowledgeTravel===true,note:data.note,actor:member})}catch(error){return fail(409,error.message)}}
       if (action==='assign') {
         if (!Number.isInteger(data.index)||data.member!==null&&!MEMBERS.has(data.member)) return fail(400,'Pilihan slot tidak valid.');
         try { validateAssignment(slots,data.index,data.member,availability); } catch(error) {return fail(409,error.message);}

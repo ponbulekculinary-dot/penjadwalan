@@ -19,8 +19,9 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordForm } from "./password-form";
+import { AssignmentPlanner } from "./assignment-planner";
 import { AvailabilityForm } from "./availability-form";
-import { SERVICE_RULES, swapAssignments, type Slot } from "@/lib/scheduler";
+import { SERVICE_RULES, type Slot } from "@/lib/scheduler";
 type Data = Record<string, any>;
 const currency = (n: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -103,7 +104,6 @@ export function Dashboard({
     [search, setSearch] = useState(""),
     [selected, setSelected] = useState<number[]>([]),
     [edit, setEdit] = useState<number | null>(null),
-    [replacement, setReplacement] = useState(""),
     [swapTarget, setSwapTarget] = useState(""),
     [editError, setEditError] = useState(""),
     [preview, setPreview] = useState<Slot[] | null>(null),
@@ -334,7 +334,6 @@ export function Dashboard({
                         setEdit(i);
                         setSwapTarget("");
                         setEditError("");
-                        setReplacement(x.member || "");
                       }}
                     >
                       {x.member || "Slot kosong"}
@@ -652,6 +651,24 @@ export function Dashboard({
                   Catatan review: {schedule.approvalNote}
                 </p>
               )}
+              {!!schedule.travelWarnings?.length && (
+                <section className="mt-4 space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                  <h3 className="font-semibold">
+                    Catatan jeda lokasi pada usulan jadwal
+                  </h3>
+                  {schedule.travelWarnings.map((warning: Data) => (
+                    <div key={warning.key}>
+                      <p>{warning.message}</p>
+                      {warning.confirmation && (
+                        <p className="mt-1">
+                          Pertimbangan {warning.confirmation.actor}:{" "}
+                          {warning.confirmation.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </section>
+              )}
               {!!schedule.issues?.length && (
                 <details className="mt-3 text-amber-700">
                   <summary>
@@ -769,7 +786,6 @@ export function Dashboard({
                                   setEdit(i);
                                   setSwapTarget("");
                                   setEditError("");
-                                  setReplacement(x.member || "");
                                 }}
                               >
                                 {x.location} {x.service} · {clock(x.start)}–
@@ -1121,33 +1137,14 @@ export function Dashboard({
                   {editError}
                 </p>
               )}
-              <label className="mt-4 block">
-                Ganti Petugas
-                <select
-                  value={replacement}
-                  onChange={(e) => {
-                    setReplacement(e.target.value);
-                    setEditError("");
-                  }}
-                >
-                  <option value="">Slot kosong</option>
-                  {(schedule.candidates?.[edit] || []).map((x: Data) => (
-                    <option key={x.name} value={x.name} disabled={!!x.reason}>
-                      {x.name}
-                      {x.reason ? " — " + x.reason : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                className="mt-4"
-                disabled={busy}
-                onClick={() =>
-                  act("assign", { index: edit, member: replacement || null })
-                }
-              >
-                Simpan ke Draft
-              </Button>
+              <AssignmentPlanner
+                key={edit + ":" + schedule.revision}
+                slots={slots}
+                index={edit}
+                availability={schedule.availability || []}
+                busy={busy}
+                onSave={(data) => act("plan", data)}
+              />
               <div className="mt-6 border-t pt-4">
                 <h3 className="font-semibold">Atau tukar dua penugasan</h3>
                 <p className="my-2 text-sm text-slate-500">
@@ -1183,12 +1180,9 @@ export function Dashboard({
                   onClick={() => {
                     try {
                       const target = Number(swapTarget);
-                      const next = swapAssignments(
-                        slots,
-                        edit,
-                        target,
-                        schedule.availability,
-                      );
+                      const next = slots.map((s) => ({ ...s }));
+                      next[edit].member = slots[target].member;
+                      next[target].member = slots[edit].member;
                       setSelected([edit, target]);
                       setPreview(next);
                       setEdit(null);
@@ -1237,7 +1231,12 @@ export function Dashboard({
           <Button
             disabled={busy}
             onClick={() =>
-              act("swap", { index: selected[0], targetIndex: selected[1] })
+              act("plan", {
+                changes: selected.map((index) => ({
+                  index,
+                  member: preview[index].member,
+                })),
+              })
             }
           >
             Simpan Pertukaran

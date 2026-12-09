@@ -9,6 +9,7 @@ const member = z.string().min(1).max(64),
       return !isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === x;
     });
 export const inputSchemas: Record<string, z.ZodType> = {
+  "/api/schedule/plan": schedulePlanInput(),
   "/api/service-rules": z
     .object({
       period: z.enum(["month", "week", "session"]),
@@ -91,3 +92,22 @@ export const scheduleInput = z
     availabilityRevision: z.number().int().nonnegative(),
   })
   .passthrough();
+
+function schedulePlanInput() {
+  return z.object({
+    month,
+    revision: z.number().int().nonnegative(),
+    availabilityRevision: z.number().int().nonnegative(),
+    changes: z
+      .array(
+        z.object({
+          index: z.number().int().nonnegative(),
+          member: member.nullable(),
+        }),
+      )
+      .min(1)
+      .max(200),
+    acknowledgeTravel: z.boolean().optional(),
+    note: z.string().trim().max(500).optional(),
+  });
+}
