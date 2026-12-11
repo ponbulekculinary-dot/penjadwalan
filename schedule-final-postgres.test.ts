@@ -4,7 +4,7 @@ import { dispatch } from "./src/server/api";
 import { prisma } from "./src/lib/db";
 import { passwordMatches } from "./src/lib/password";
 import { swapAssignments } from "./schedule-view.js";
-import { MEMBER_ROLES } from "./scheduler.js";
+import { generate, MEMBER_ROLES } from "./scheduler.js";
 if (
   !["localhost", "127.0.0.1"].includes(
     new URL(process.env.DATABASE_URL || "").hostname,
@@ -213,6 +213,34 @@ test("two-stage approval, mandatory reasons, Evan/Emen revision loop, Yusifa rol
     }
     const overview = (await call("YUSIFA", "schedule-overview")).body;
     assert.equal(overview.latestFinalMonth, month);
+    const legacyMonth = "2031-03";
+    await prisma.schedule.create({
+      data: {
+        month: legacyMonth,
+        status: "pending",
+        revision: 1,
+        updated_by: "EVAN",
+        action: "plan",
+        draft_json: JSON.stringify(generate(legacyMonth, [], []).slots),
+        evan_revision_pending: 0,
+      },
+    });
+    const legacy = (await call("EVAN", "schedule?month=" + legacyMonth)).body;
+    assert.equal(
+      legacy.requiresEmenReview,
+      true,
+      "predeployment Evan edits are inferred from audit history",
+    );
+    assert.equal(
+      (
+        await call("EVAN", "schedule/approve", {
+          month: legacyMonth,
+          revision: legacy.revision,
+          availabilityRevision: legacy.availabilityRevision,
+        })
+      ).status,
+      409,
+    );
   } finally {
     await prisma.$disconnect();
   }
