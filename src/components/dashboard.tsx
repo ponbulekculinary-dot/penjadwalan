@@ -446,7 +446,9 @@ export function Dashboard({
           )}
           {view === "home"
             ? `Beranda 👋`
-            : menus.find((x) => x[0] === view)?.[1]}
+            : member === "YUSIFA" && view === "team"
+              ? "Detail Jadwal untuk Final Approval"
+              : menus.find((x) => x[0] === view)?.[1]}
         </h1>
         <p className="mb-6 text-sm text-slate-500">
           {view === "home"
@@ -613,7 +615,7 @@ export function Dashboard({
                     (record: Data) => record.month === value,
                   );
                   setMonth(value);
-                  setView(member === "YUSIFA" ? "approval" : "team");
+                  setView("team");
                   setSource(
                     selectedSchedule?.status === "published"
                       ? "published"
