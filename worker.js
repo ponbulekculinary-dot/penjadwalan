@@ -70,6 +70,12 @@ async function readBody(request) {
   catch { return null; }
 }
 
+async function needsEmenReview(env, record, month) {
+  if(record?.status!=='pending')return false;
+  if(record.evan_revision_pending)return true;
+  // Pending proposals edited by Evan before this workflow was deployed also need Emen's check.
+  return !!(await env.DB.prepare("SELECT revision FROM schedule_history WHERE month=? AND actor='EVAN' AND action IN ('assign','plan','swap','rotate') AND revision>COALESCE((SELECT MAX(revision) FROM schedule_history WHERE month=? AND actor='EMEN' AND action IN ('submit','accept_revision')),0) LIMIT 1").bind(month,month).first());
+}
 async function handleApi(request, env) {
   const path = new URL(request.url).pathname;
   const actor=await memberFromSession(request,env);
@@ -99,7 +105,7 @@ async function handleApi(request, env) {
       env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first(),
       env.DB.prepare("SELECT after_json FROM schedule_history WHERE month=? AND action='generate' ORDER BY revision DESC LIMIT 1").bind(month).first()
     ]) : [[],{results:[]},{results:[]},{value:0},null];
-    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at,requiresEmenReview:!!record.evan_revision_pending}:null,member,availability,requests.results,history.results,epoch.value)});
+    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at,requiresEmenReview:await needsEmenReview(env,record,month)}:null,member,availability,requests.results,history.results,epoch.value)});
   }
 
   if(request.method==='GET'&&path==='/api/schedule-overview'){
@@ -203,6 +209,7 @@ async function handleApi(request, env) {
     if(!scheduleActorAllowed(member,action))return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
     if (!validMonth(month)||!Number.isInteger(data.revision)||!Number.isInteger(data.availabilityRevision)) return fail(400,'Muat ulang jadwal sebelum menyimpan.');
     const record=await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
+    if(record)record.evan_revision_pending=await needsEmenReview(env,record,month)?1:0;
     if(record?.status==='published'&&record?.published_json)return json({error:'Jadwal bulan ini sudah final dan dikunci. Buat jadwal untuk bulan berikutnya.',code:'SCHEDULE_FINAL_LOCKED',month},409);
     if(action==='generate'){const final=await env.DB.prepare("SELECT month FROM schedules WHERE status='published' AND published_json IS NOT NULL ORDER BY month DESC LIMIT 1").first();if(final&&month<=final.month)return fail(409,'Bulan ini sudah ditutup. Generate hanya untuk bulan setelah '+final.month+'.');}
     if ((record?.revision||0)!==data.revision) return fail(409,'Jadwal telah berubah. Muat ulang dan review versi terbaru.');
