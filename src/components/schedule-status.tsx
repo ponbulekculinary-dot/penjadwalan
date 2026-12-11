@@ -6,11 +6,17 @@ export const scheduleStatusText = (status?: string, action?: string) =>
     ? "Disetujui · Final"
     : status === "pending"
       ? "Menunggu persetujuan Evan"
-      : status === "draft"
-        ? action === "reject"
-          ? "Perlu revisi"
-          : "Draft · Belum dikirim"
-        : "Belum dibuat";
+      : status === "pending_final"
+        ? "Menunggu final approval Yusifa"
+        : status === "evan_revision"
+          ? "Revisi Evan · Menunggu Emen"
+          : status === "draft"
+            ? ["reject", "reject_final", "decline_revision"].includes(
+                action || "",
+              )
+              ? "Perlu revisi"
+              : "Draft · Belum dikirim"
+            : "Belum dibuat";
 const actions: Record<string, string> = {
   generate: "Jadwal digenerate",
   assign: "Ganti petugas",
@@ -18,7 +24,12 @@ const actions: Record<string, string> = {
   swap: "Tukar petugas",
   rotate: "Rotasi petugas",
   submit: "Dikirim ke Evan",
-  approve: "Disetujui Evan",
+  approve: "Evan menyetujui · Dikirim ke Yusifa",
+  approve_final: "Yusifa menyetujui · Terbit",
+  reject_final: "Yusifa meminta revisi · Kembali ke Emen",
+  send_revision: "Evan mengirim revisi ke Emen",
+  accept_revision: "Emen menyetujui revisi · Review Evan ulang",
+  decline_revision: "Emen meminta revisi lanjutan",
   reject: "Evan meminta revisi",
   simulation_approve: "Persetujuan simulasi",
   revise: "Revisi dibuka (riwayat lama)",
@@ -54,7 +65,7 @@ export function ScheduleStatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${status === "published" ? "bg-emerald-50 text-emerald-800" : status === "pending" ? "bg-amber-50 text-amber-900" : action === "reject" ? "bg-rose-50 text-rose-800" : "bg-blue-50 text-blue-800"}`}
+      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${status === "published" ? "bg-emerald-50 text-emerald-800" : status === "pending" ? "bg-amber-50 text-amber-900" : ["reject", "reject_final", "decline_revision"].includes(action || "") ? "bg-rose-50 text-rose-800" : "bg-blue-50 text-blue-800"}`}
     >
       {scheduleStatusText(status, action)}
     </span>
@@ -80,8 +91,8 @@ export function ScheduleStatus({
       <div className="rounded-2xl border bg-white p-5 shadow-sm">
         <h2 className="text-lg font-bold">Status Jadwal & Approval</h2>
         <p className="mt-2 text-sm text-slate-500">
-          Pantau pengajuan ke Evan dan versi terbaru setiap bulan. Klik Lihat
-          untuk membuka rincian dan riwayatnya.
+          Pantau review Evan, final approval Yusifa, dan versi terbaru setiap
+          bulan. Klik Lihat untuk membuka rincian dan riwayatnya.
         </p>
         {latestFinalMonth && (
           <div className="my-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -105,7 +116,7 @@ export function ScheduleStatus({
                 <th>Versi</th>
                 <th>Status</th>
                 <th>Dikirim ke Evan</th>
-                <th>Disetujui</th>
+                <th>Final approval Yusifa</th>
                 <th>Terakhir diperbarui</th>
                 <th>Detail</th>
               </tr>
@@ -200,7 +211,14 @@ export function ScheduleStatus({
                     <td>V{h.revision}</td>
                     <td className="whitespace-nowrap">{timeText(h.created)}</td>
                     <td>{h.actor}</td>
-                    <td>{actions[h.action] || h.action}</td>
+                    <td>
+                      {actions[h.action] || h.action}
+                      {h.note && (
+                        <p className="mt-2 text-sm text-amber-900">
+                          Alasan: {h.note}
+                        </p>
+                      )}
+                    </td>
                     <td>
                       {h.status ? (
                         <ScheduleStatusBadge

@@ -160,6 +160,8 @@ export async function assignmentPlanScenario(call, db) {
     200,
     "acknowledged tight travel publishes unchanged",
   );
+  assert.equal((await get()).published,null);
+  assert.equal((await act("YUSIFA", "approve_final")).status,200);
   const firstPublished = (await get()).published;
   assert.equal((await act("EMEN", "revise")).status, 409);
   assert.equal((await act("EMEN", "generate")).status, 409);

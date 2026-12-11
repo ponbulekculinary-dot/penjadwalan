@@ -49,6 +49,13 @@ export function historyView(rows) {
           return null;
         }
       })(),
+      note: (() => {
+        try {
+          return JSON.parse(after_json)?.approvalNote || null;
+        } catch {
+          return null;
+        }
+      })(),
       changes: assignmentChanges(
         snapshotDraft(before_json),
         snapshotDraft(after_json),
