@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {d1,migrate,seed,client} from './test-support.mjs';import {swapAssignments} from './schedule-view.js';
 test('monthly lock before/pending/approved; DB bypass; exchange; immutable final schedules and next month',async()=>{
- const db=new DatabaseSync(':memory:');migrate(db);seed(db,'LockTestOnly!2026');const call=client({DB:d1(db)});for(const user of ['EMEN','EVAN','AYU','BOWO'])await call(user,'/api/login',{username:user,password:'LockTestOnly!2026'});
+ const db=new DatabaseSync(':memory:');migrate(db);seed(db,'LockTestOnly!2026');const call=client({DB:d1(db)});for(const user of ['EMEN','EVAN','YUSIFA','AYU','BOWO'])await call(user,'/api/login',{username:user,password:'LockTestOnly!2026'});
  const get=async(user='EMEN')=>(await call(user,'/api/schedule?month=2026-11')).body;
  const act=async(user,action,extra={})=>{const s=await get();return call(user,'/api/schedule/'+action,{month:'2026-11',revision:s.revision,availabilityRevision:s.availabilityRevision,...extra})};
  assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-15'})).status,201);assert.equal((await call('AYU','/api/request',{date:'2026-11-08',location:'MOI',service:'IR 1'})).status,201);
@@ -13,7 +13,7 @@ test('monthly lock before/pending/approved; DB bypass; exchange; immutable final
  assert.throws(()=>db.prepare("DELETE FROM requests WHERE member='AYU'").run(),/SCHEDULE_MONTH_LOCKED/);
  assert.equal((await call('AYU','/api/exchanges',{date:'2026-11-22',note:'Sudah sepakat bertukar dengan Evan; mohon Emen review.'})).status,410);
  assert.equal((await call('EMEN','/api/exchanges')).body.records.length,0);assert.equal((await call('BOWO','/api/exchanges')).body.records.length,0);
- await act('EMEN','submit');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);await act('EVAN','approve');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);
+ await act('EMEN','submit');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);await act('EVAN','approve');await act('YUSIFA','approve_final');assert.equal((await call('AYU','/api/availability',{kind:'day',date:'2026-11-22'})).status,409);
  const official=(await get()).published;
  for(const action of ['revise','generate','assign','plan','swap','rotate','submit'])assert.equal((await act('EMEN',action)).status,409);
  assert.deepEqual((await get()).published,official);

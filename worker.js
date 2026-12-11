@@ -1,3 +1,4 @@
+import {REVIEWERS,MANUAL_ACTIONS,scheduleActorAllowed,scheduleTransition} from './schedule-flow.js';
 import {normalizedServices,selectedServices} from './availability.js';
 import {saveServiceRules} from './service-rules.js';
 import {snapshotDraft} from './schedule-diff.js';
@@ -71,6 +72,8 @@ async function readBody(request) {
 
 async function handleApi(request, env) {
   const path = new URL(request.url).pathname;
+  const actor=await memberFromSession(request,env);
+  if(actor==='YUSIFA'&&!['/api/schedule','/api/schedule-overview','/api/schedule/approve_final','/api/schedule/reject_final','/api/password','/api/logout'].includes(path))return fail(403,'Akun Yusifa hanya memiliki akses final approval.');
   if (request.method === 'GET' && path === '/api/health') {
     try {
       const tables = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','sessions','availability','requests','cash','schedules','schedule_history','app_meta','schedule_month_locks','exchange_requests')").all();
@@ -88,7 +91,7 @@ async function handleApi(request, env) {
     const month = new URL(request.url).searchParams.get('month') || monthNow();
     if (!validMonth(month)) return fail(400, 'Bulan tidak valid.');
     const record = await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
-    const manager = ['EMEN','EVAN'].includes(member);
+    const manager = REVIEWERS.includes(member);
     const [availability,requests,history,epoch,baseline] = manager ? await Promise.all([
       scheduleAvailability(env,month),
       env.DB.prepare('SELECT * FROM requests WHERE day LIKE ?').bind(month+'-%').all(),
@@ -96,12 +99,12 @@ async function handleApi(request, env) {
       env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first(),
       env.DB.prepare("SELECT after_json FROM schedule_history WHERE month=? AND action='generate' ORDER BY revision DESC LIMIT 1").bind(month).first()
     ]) : [[],{results:[]},{results:[]},{value:0},null];
-    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at}:null,member,availability,requests.results,history.results,epoch.value)});
+    return json({month,...scheduleView(record?{draft:record.draft_json?JSON.parse(record.draft_json):null,reviewBaseline:baseline?snapshotDraft(baseline.after_json):[],published:record.published_json?JSON.parse(record.published_json):null,status:record.status,revision:record.revision,approvalNote:record.approval_note,publishedAt:record.published_at,requiresEmenReview:!!record.evan_revision_pending}:null,member,availability,requests.results,history.results,epoch.value)});
   }
 
   if(request.method==='GET'&&path==='/api/schedule-overview'){
     const member=await memberFromSession(request,env);
-    if(!['EMEN','EVAN'].includes(member))return fail(member?403:401,'Hanya Emen dan Evan yang dapat melihat status seluruh jadwal.');
+    if(!REVIEWERS.includes(member))return fail(member?403:401,'Hanya reviewer yang dapat melihat status seluruh jadwal.');
     const records=await env.DB.prepare(`SELECT s.month,s.status,s.revision,s.updated_by,s.action,s.approval_note,s.generated_at,s.published_at,s.approved_by,
       (SELECT MAX(created) FROM schedule_history h WHERE h.month=s.month) AS updated_at,
       (SELECT MAX(created) FROM schedule_history h WHERE h.month=s.month AND h.action='submit') AS submitted_at
@@ -111,7 +114,7 @@ async function handleApi(request, env) {
   }
   if(request.method==='GET'&&path==='/api/generation-members'){
     const member=await memberFromSession(request,env);if(member!=='EMEN')return fail(member?403:401,'Hanya Emen yang dapat mengelola anggota penjadwalan.');
-    return json({members:(await env.DB.prepare('SELECT name,schedule_active FROM users ORDER BY name').all()).results});
+    return json({members:(await env.DB.prepare("SELECT name,schedule_active FROM users WHERE name<>'YUSIFA' ORDER BY name").all()).results});
   }
   if(request.method==='GET'&&path==='/api/availability-locks'){
     const member=await memberFromSession(request,env);if(!member)return fail(401,'Silakan login.');
@@ -130,7 +133,7 @@ async function handleApi(request, env) {
     const records = member === 'BOWO'
       ? await env.DB.prepare('SELECT member,month,status,updated_at FROM cash ORDER BY month').all()
       : await env.DB.prepare('SELECT member,month,status,updated_at FROM cash WHERE member=? ORDER BY month').bind(member).all();
-    const users = await env.DB.prepare("SELECT name FROM users WHERE name=? OR ?='BOWO' ORDER BY name").bind(member,member).all();
+    const users = await env.DB.prepare("SELECT name FROM users WHERE name<>'YUSIFA' AND (name=? OR ?='BOWO') ORDER BY name").bind(member,member).all();
     return json({members:users.results.map(x=>x.name),records:records.results});
   }
   if (request.method === 'GET' && path === '/api/state') {
@@ -151,7 +154,7 @@ async function handleApi(request, env) {
   if (path === '/api/login') {
     const name = String(data.username || '').trim().toUpperCase();
     const password = String(data.password || '');
-    if (!MEMBERS.has(name)) return fail(401, 'Username atau password belum sesuai.');
+    if (!MEMBERS.has(name)&&name!=='YUSIFA') return fail(401, 'Username atau password belum sesuai.');
     const row = await env.DB.prepare('SELECT password_hash FROM users WHERE name=?').bind(name).first();
     const matches = row?.password_hash && password !== 'Password123' && await passwordMatches(password, row.password_hash);
     if (!matches) {
@@ -182,7 +185,7 @@ async function handleApi(request, env) {
   }
   if (path === '/api/dues') {
     if (member !== 'BOWO') return fail(403,'Hanya Bowo yang dapat mengubah kas.');
-    const user = typeof data.member === 'string' && await env.DB.prepare('SELECT name FROM users WHERE name=?').bind(data.member).first();
+    const user = MEMBERS.has(data.member) && await env.DB.prepare('SELECT name FROM users WHERE name=?').bind(data.member).first();
     if (!user || !Array.isArray(data.periods) || data.periods.length>120 || data.periods.some(x=>typeof x!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(x)) || new Set(data.periods).size!==data.periods.length) return fail(400,'Anggota atau periode tidak valid.');
     const statements=[env.DB.prepare("UPDATE cash SET status='paid',updated_by=?,updated_at=? WHERE member=? AND status='unpaid'").bind(member,now(),data.member),...data.periods.map(period=>env.DB.prepare("INSERT INTO cash(month,member,status,updated_by,updated_at) VALUES (?,?,'unpaid',?,?) ON CONFLICT(month,member) DO UPDATE SET status='unpaid',updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(period,data.member,member,now()))];
     await env.DB.batch(statements);
@@ -196,9 +199,8 @@ async function handleApi(request, env) {
   }
   if (path.startsWith('/api/schedule/')) {
     const action=path.split('/').pop(), month=data.month;
-    if (!['generate','revise','assign','plan','swap','rotate','submit','approve','reject'].includes(action)) return fail(404,'Endpoint tidak ditemukan.');
-    const manual=['assign','plan','swap','rotate'].includes(action);
-    if (manual?!['EMEN','EVAN'].includes(member):member!==(['approve','reject'].includes(action)?'EVAN':'EMEN')) return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
+    const manual=MANUAL_ACTIONS.includes(action);
+    if(!scheduleActorAllowed(member,action))return fail(403,'Akun ini tidak boleh melakukan tindakan jadwal tersebut.');
     if (!validMonth(month)||!Number.isInteger(data.revision)||!Number.isInteger(data.availabilityRevision)) return fail(400,'Muat ulang jadwal sebelum menyimpan.');
     const record=await env.DB.prepare('SELECT * FROM schedules WHERE month=?').bind(month).first();
     if(record?.status==='published'&&record?.published_json)return json({error:'Jadwal bulan ini sudah final dan dikunci. Buat jadwal untuk bulan berikutnya.',code:'SCHEDULE_FINAL_LOCKED',month},409);
@@ -206,19 +208,23 @@ async function handleApi(request, env) {
     if ((record?.revision||0)!==data.revision) return fail(409,'Jadwal telah berubah. Muat ulang dan review versi terbaru.');
     const epoch=await env.DB.prepare("SELECT value FROM app_meta WHERE key='availability_revision'").first();
     if (epoch.value!==data.availabilityRevision) return fail(409,'Ketersediaan tim berubah. Muat ulang dan review kembali.');
-    let slots=record?.draft_json?JSON.parse(record.draft_json):null, status=record?.status, approvalNote=null;
+    let slots=record?.draft_json?JSON.parse(record.draft_json):null, status=record?.status, approvalNote=record?.approval_note||null;
+    let nextStatus;try{nextStatus=scheduleTransition(member,action,status,!!record?.evan_revision_pending)}catch(error){return fail(409,error.message)}
+    let requiresEmen=record?.evan_revision_pending||0;
+    if(manual&&member==='EVAN')requiresEmen=1;
+    if(['submit','approve','reject','reject_final','accept_revision','decline_revision','approve_final','generate'].includes(action))requiresEmen=0;
     const availability=await scheduleAvailability(env,month);
     if (action==='revise') {
       if(status!=='published'||!record.published_json)return fail(409,'Revisi hanya dapat dibuat dari jadwal yang sudah terbit.');
       slots=JSON.parse(record.published_json);status='draft';
     } else if (action==='generate') {
-      if (status==='pending') return fail(409,'Jadwal sedang menunggu keputusan Evan.');
+
       const requests=await env.DB.prepare('SELECT * FROM requests WHERE day LIKE ?').bind(month+'-%').all();
       const inactive=await env.DB.prepare('SELECT name FROM users WHERE schedule_active=0').all();
       slots=generate(month,[...availability,...inactive.results.map(x=>({member:x.name,kind:'month_off',month}))],requests.results).slots;status='draft';
     } else {
       if (!slots) return fail(404,'Buat draft jadwal dulu.');
-      if (manual?!['draft','pending'].includes(status):status!==(['approve','reject'].includes(action)?'pending':'draft')) return fail(409,'Status jadwal berubah atau sedang terkunci untuk review.');
+
       if(action==='plan'){try{slots=planAssignments(slots,data.changes,availability,{acknowledgeTravel:data.acknowledgeTravel===true,note:data.note,actor:member})}catch(error){return fail(409,error.message)}}
       if (action==='assign') {
         if (!Number.isInteger(data.index)||data.member!==null&&!MEMBERS.has(data.member)) return fail(400,'Pilihan slot tidak valid.');
@@ -229,26 +235,27 @@ async function handleApi(request, env) {
       if (action==='swap') {
         try { slots=swapAssignments(slots,data.index,data.targetIndex,availability); } catch(error) {return fail(409,error.message);}
       }
-      if (action==='submit'||action==='approve') {
+      if (['submit','approve','accept_revision','approve_final'].includes(action)) {
         if (invalidScheduledSlots(slots,availability)) return fail(409,'Lengkapi slot kosong dan perbaiki konflik sebelum mengirim atau menyetujui.');
-        status=action==='submit'?'pending':'published';
+        approvalNote=null;
       }
-      if (action==='reject') {
+      if (['reject','reject_final','send_revision','decline_revision'].includes(action)) {
         approvalNote=String(data.note||'').trim();if(!approvalNote||approvalNote.length>500)return fail(400,'Isi catatan revisi maksimal 500 karakter.');
         status='draft';
       }
     }
-    const published=action==='approve'?JSON.stringify(slots):record?.published_json||null;
+    status=nextStatus;
+    const published=action==='approve_final'?JSON.stringify(slots):record?.published_json||null;
     // One conditional write and audit triggers execute atomically. Availability changes also invalidate stale approval.
-    const result=await env.DB.prepare(`INSERT INTO schedules(month,draft_json,published_json,status,revision,updated_by,action,approval_note,generated_at,published_at,approved_by)
-      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT value FROM app_meta WHERE key='availability_revision')=?
+    const result=await env.DB.prepare(`INSERT INTO schedules(month,draft_json,published_json,status,revision,updated_by,action,approval_note,generated_at,published_at,approved_by,evan_revision_pending)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT value FROM app_meta WHERE key='availability_revision')=?
       ON CONFLICT(month) DO UPDATE SET draft_json=excluded.draft_json,published_json=excluded.published_json,status=excluded.status,
       revision=excluded.revision,updated_by=excluded.updated_by,action=excluded.action,approval_note=excluded.approval_note,
-      generated_at=excluded.generated_at,published_at=excluded.published_at,approved_by=excluded.approved_by
+      generated_at=excluded.generated_at,published_at=excluded.published_at,approved_by=excluded.approved_by,evan_revision_pending=excluded.evan_revision_pending
       WHERE schedules.revision=?`)
       .bind(month,JSON.stringify(slots),published,status,data.revision+1,member,action,approvalNote,
-        action==='generate'?now():record?.generated_at||null,action==='approve'?now():record?.published_at||null,
-        action==='approve'?member:record?.approved_by||null,data.availabilityRevision,data.revision).run();
+        action==='generate'?now():record?.generated_at||null,action==='approve_final'?now():record?.published_at||null,
+        action==='approve_final'?member:record?.approved_by||null,requiresEmen,data.availabilityRevision,data.revision).run();
     if(!result.meta.changes)return fail(409,'Jadwal atau ketersediaan berubah. Muat ulang sebelum melanjutkan.');
     return json({status,revision:data.revision+1});
   }
@@ -264,7 +271,7 @@ async function handleApi(request, env) {
   }
   if(path==='/api/generation-members'){
     if(member!=='EMEN')return fail(403,'Hanya Emen yang dapat mengelola anggota penjadwalan.');
-    if(typeof data.active!=='boolean'||typeof data.member!=='string')return fail(400,'Pilihan anggota tidak valid.');
+    if(typeof data.active!=='boolean'||!MEMBERS.has(data.member))return fail(400,'Pilihan anggota tidak valid.');
     const result=await env.DB.prepare('UPDATE users SET schedule_active=? WHERE name=?').bind(data.active?1:0,data.member).run();
     if(!result.meta.changes)return fail(404,'Anggota tidak ditemukan.');return json({ok:true});
   }

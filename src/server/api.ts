@@ -1,3 +1,4 @@
+import { scheduleActorAllowed } from "../../schedule-flow.js";
 import { sundays, SERVICE_RULES } from "@/lib/scheduler";
 import { inputSchemas, scheduleInput } from "./validation";
 import { prisma } from "@/lib/db";
@@ -24,23 +25,31 @@ export async function dispatch(
     if (Number(request.headers.get("content-length") || 0) > 65536)
       return json("Payload too large", 413);
   }
+  if (
+    member === "YUSIFA" &&
+    ![
+      "/api/schedule",
+      "/api/schedule-overview",
+      "/api/schedule/approve_final",
+      "/api/schedule/reject_final",
+      "/api/password",
+    ].includes(path)
+  )
+    return json("Akun Yusifa hanya memiliki akses final approval.", 403);
+  if (
+    request.method === "POST" &&
+    path.startsWith("/api/schedule/") &&
+    !scheduleActorAllowed(member, path.split("/").pop())
+  )
+    return json("Akun ini tidak diizinkan.", 403);
   if (request.method === "POST") {
-    const required = path.startsWith("/api/schedule/")
-      ? ["assign", "plan", "swap", "rotate"].includes(path.split("/").pop()!)
-        ? "MANAGERS"
-        : ["approve", "reject"].includes(path.split("/").pop()!)
-          ? "EVAN"
-          : "EMEN"
-      : path === "/api/generation-members"
+    const required =
+      path === "/api/generation-members"
         ? "EMEN"
         : ["/api/dues", "/api/cash"].includes(path)
           ? "BOWO"
           : null;
-    if (
-      required === "MANAGERS"
-        ? !["EMEN", "EVAN"].includes(member)
-        : required && member !== required
-    )
+    if (required && member !== required)
       return json("Akun ini tidak diizinkan.", 403);
   }
   if (request.method === "POST") {

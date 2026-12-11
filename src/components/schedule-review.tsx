@@ -139,7 +139,12 @@ const actions: Record<string, string> = {
   swap: "Tukar petugas",
   rotate: "Rotasi petugas",
   submit: "Dikirim untuk approval",
-  approve: "Disetujui dan diterbitkan",
+  approve_final: "Final approval Yusifa",
+  reject_final: "Yusifa meminta revisi",
+  send_revision: "Revisi dikirim ke Emen",
+  accept_revision: "Emen setuju, review Evan ulang",
+  decline_revision: "Emen meminta revisi lanjutan",
+  approve: "Evan menyetujui · Menunggu Yusifa",
   reject: "Diminta revisi",
   revise: "Mulai revisi",
   simulation_approve: "Simulasi approval",
@@ -153,6 +158,7 @@ export function ScheduleHistory({
     action: string;
     created: number;
     changes: Change[];
+    note?: string | null;
   }>;
 }) {
   return (
@@ -186,6 +192,11 @@ export function ScheduleHistory({
               </span>
             </summary>
             <div className="mt-4">
+              {event.note && (
+                <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  Alasan / catatan: {event.note}
+                </p>
+              )}
               {event.changes?.length ? (
                 <ChangeCards changes={event.changes} />
               ) : (

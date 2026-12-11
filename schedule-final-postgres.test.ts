@@ -1,17 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch } from "./src/server/api";
-import { generate } from "./src/lib/scheduler";
 import { prisma } from "./src/lib/db";
+import { passwordMatches } from "./src/lib/password";
+import { swapAssignments } from "./schedule-view.js";
+import { MEMBER_ROLES } from "./scheduler.js";
 if (
   !["localhost", "127.0.0.1"].includes(
     new URL(process.env.DATABASE_URL || "").hostname,
   )
 )
-  throw Error("Isolated local database only");
-test("approval status, audit versions and final lock protect the entire schedule lifecycle", async () => {
-  const call = (member: string, path: string, data?: unknown) =>
-    dispatch(
+  throw Error("Local isolated database only");
+test("two-stage approval, mandatory reasons, Evan/Emen revision loop, Yusifa role and final immutability", async () => {
+  const call = async (member: string, path: string, data?: unknown) => {
+    const r = await dispatch(
       new Request("http://localhost/api/" + path, {
         method: data === undefined ? "GET" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -19,83 +21,168 @@ test("approval status, audit versions and final lock protect the entire schedule
       }),
       member,
     );
+    return { status: r.status, body: await r.json() };
+  };
   const month = "2031-01";
-  const get = async () =>
-    (await call("EMEN", "schedule?month=" + month)).json();
-  const act = async (member: string, action: string, extra: unknown = {}) => {
-    const s = await get();
+  const get = async (member = "EMEN") =>
+    (await call(member, "schedule?month=" + month)).body;
+  const act = async (
+    member: string,
+    action: string,
+    data: any = {},
+    snapshot?: any,
+  ) => {
+    const s = snapshot || (await get());
     return call(member, "schedule/" + action, {
       month,
       revision: s.revision,
       availabilityRevision: s.availabilityRevision,
-      ...(extra as object),
+      ...data,
     });
   };
   try {
+    const y = await prisma.user.findUniqueOrThrow({
+      where: { name: "YUSIFA" },
+    });
+    assert.equal(y.must_change_password, true);
+    assert.equal(y.schedule_active, 0);
+    assert.equal(passwordMatches("Password123", y.password_hash), true);
+    assert.equal((MEMBER_ROLES as any).YUSIFA, undefined);
+    assert.equal(
+      (await call("YUSIFA", "schedule?month=" + month)).status,
+      403,
+      "password gate before business access",
+    );
     await prisma.user.updateMany({
-      where: { name: { in: ["EMEN", "EVAN"] } },
+      where: { name: { in: ["EMEN", "EVAN", "YUSIFA"] } },
       data: { must_change_password: false },
     });
-    assert.equal((await call("AYU", "schedule-overview")).status, 403);
+    for (const path of [
+      "dues",
+      "state",
+      "generation-members",
+      "availability-locks",
+    ])
+      assert.equal((await call("YUSIFA", path)).status, 403, path);
+    assert.equal(
+      (
+        await call("YUSIFA", "availability-submission", {
+          kind: "month_off",
+          month,
+          note: "",
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await act("YUSIFA", "generate")).status, 403);
     assert.equal((await act("EMEN", "generate")).status, 200);
     assert.equal((await get()).status, "draft");
     assert.equal((await act("EMEN", "submit")).status, 200);
-    let overview = await (await call("EMEN", "schedule-overview")).json();
-    let row = overview.records.find((x: any) => x.month === month);
-    assert.equal(row.status, "pending");
-    assert.ok(row.submitted_at);
-    assert.equal(row.revision, 2);
+    assert.equal((await get()).status, "pending");
+    assert.equal((await act("YUSIFA", "approve_final")).status, 409);
+    assert.equal((await act("EVAN", "reject", { note: "  " })).status, 400);
     assert.equal(
-      (await act("EVAN", "reject", { note: "Cek pemerataan" })).status,
+      (await act("EVAN", "reject", { note: "Periksa pemerataan" })).status,
+      200,
+    );
+    assert.equal((await get()).history[0].note, "Periksa pemerataan");
+    assert.equal((await act("EMEN", "submit")).status, 200);
+    let s = await get();
+    let pair: any;
+    outer: for (let a = 0; a < s.draft.length; a++)
+      for (let b = a + 1; b < s.draft.length; b++) {
+        try {
+          swapAssignments(s.draft, a, b, s.availability);
+          pair = { index: a, targetIndex: b };
+          break outer;
+        } catch {}
+      }
+    assert.ok(pair);
+    assert.equal((await act("EVAN", "swap", pair)).status, 200);
+    assert.equal((await get()).requiresEmenReview, true);
+    assert.equal(
+      (await act("EVAN", "approve")).status,
+      409,
+      "Evan changes must return to Emen",
+    );
+    assert.equal(
+      (await act("EVAN", "send_revision", { note: "" })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await act("EVAN", "send_revision", {
+          note: "Tukar petugas agar merata; mohon Emen cek",
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await get()).status, "evan_revision");
+    assert.equal((await act("EMEN", "accept_revision")).status, 200);
+    assert.equal(
+      (await get()).status,
+      "pending",
+      "Emen agreement returns to Evan, never publishes",
+    );
+    assert.equal((await get()).published, null);
+    assert.equal((await act("EVAN", "approve")).status, 200);
+    s = await get();
+    assert.equal(s.status, "pending_final");
+    assert.equal(s.published, null);
+    assert.equal((await get("AYU")).published, null);
+    assert.equal((await get("YUSIFA")).draft.length, s.draft.length);
+    assert.equal((await get("YUSIFA")).totals, null);
+    assert.equal(
+      (await act("EMEN", "plan", { changes: [{ index: 0, member: null }] }))
+        .status,
+      409,
+    );
+    assert.equal(
+      (await act("YUSIFA", "plan", { changes: [{ index: 0, member: null }] }))
+        .status,
+      403,
+    );
+    assert.equal((await act("EMEN", "approve_final")).status, 403);
+    assert.equal(
+      (await act("YUSIFA", "reject_final", { note: "" })).status,
+      400,
+    );
+    const stale = s;
+    assert.equal(
+      (
+        await act("YUSIFA", "reject_final", {
+          note: "Atur ulang distribusi minggu ketiga",
+        })
+      ).status,
       200,
     );
     assert.equal((await get()).status, "draft");
-    overview = await (await call("EMEN", "schedule-overview")).json();
-    row = overview.records.find((x: any) => x.month === month);
-    assert.equal(row.action, "reject");
-    assert.equal(row.approval_note, "Cek pemerataan");
-    assert.equal((await act("EMEN", "submit")).status, 200);
-    assert.equal((await act("EVAN", "approve")).status, 200);
-    const final = await get();
-    const history = final.history;
-    assert.equal(final.status, "published");
-    assert.equal(final.revision, 5);
-    assert.deepEqual(
-      history.map((h: any) => h.status),
-      ["published", "pending", "draft", "pending", "draft"],
+    assert.equal(
+      (await get()).history[0].note,
+      "Atur ulang distribusi minggu ketiga",
     );
-    overview = await (await call("EVAN", "schedule-overview")).json();
-    row = overview.records.find((x: any) => x.month === month);
-    assert.equal(row.approved_by, "EVAN");
-    assert.ok(row.published_at);
-    assert.equal(overview.latestFinalMonth, month);
-    for (const action of [
-      "generate",
-      "revise",
-      "assign",
-      "plan",
-      "swap",
-      "rotate",
-      "submit",
-    ])
-      assert.equal(
-        (
-          await act("EMEN", action, {
-            index: 0,
-            member: null,
-            changes: [{ index: 0, member: null }],
-          })
-        ).status,
-        409,
-        action,
-      );
-    for (const action of ["approve", "reject", "assign"])
-      assert.equal(
-        (await act("EVAN", action, { index: 0, member: null, note: "No" }))
-          .status,
-        409,
-        action,
-      );
+    assert.equal((await act("YUSIFA", "approve_final", {}, stale)).status, 409);
+    assert.equal((await act("EMEN", "submit")).status, 200);
+    assert.equal(
+      (await act("YUSIFA", "approve_final")).status,
+      409,
+      "Yusifa cannot skip new Evan review after rejection",
+    );
+    assert.equal((await act("EVAN", "approve")).status, 200);
+    assert.equal((await act("YUSIFA", "approve_final")).status, 200);
+    const final = await get();
+    assert.equal(final.status, "published");
+    assert.ok((await get("AYU")).published.length > 0);
+    const record = await prisma.schedule.findUniqueOrThrow({
+      where: { month },
+    });
+    assert.equal(record.approved_by, "YUSIFA");
+    for (const a of ["generate", "revise", "assign", "submit"])
+      assert.equal((await act("EMEN", a)).status, 409, a);
+    assert.equal(
+      (await act("YUSIFA", "reject_final", { note: "Late" })).status,
+      409,
+    );
     await assert.rejects(
       prisma.$executeRawUnsafe(
         "UPDATE schedules SET status='draft' WHERE month=$1",
@@ -107,65 +194,25 @@ test("approval status, audit versions and final lock protect the entire schedule
       prisma.$executeRawUnsafe("DELETE FROM schedules WHERE month=$1", month),
       /SCHEDULE_FINAL_LOCKED/,
     );
-    const unchanged = await get();
-    assert.deepEqual(unchanged.published, final.published);
-    assert.deepEqual(unchanged.history, history);
-    for (const [other, expected] of [
+    assert.deepEqual((await get()).history, final.history);
+    for (const [m, expected] of [
       ["2030-12", 409],
       ["2031-02", 200],
     ] as const) {
-      const s = await (await call("EMEN", "schedule?month=" + other)).json();
+      const snap = (await call("EMEN", "schedule?month=" + m)).body;
       assert.equal(
         (
           await call("EMEN", "schedule/generate", {
-            month: other,
-            revision: s.revision,
-            availabilityRevision: s.availabilityRevision,
+            month: m,
+            revision: snap.revision,
+            availabilityRevision: snap.availabilityRevision,
           })
         ).status,
         expected,
       );
     }
-    // A revision opened before final locks existed can retain an older official snapshot.
-    const legacyMonth = "2031-03";
-    const draft = generate(legacyMonth, [], []).slots;
-    await prisma.schedule.create({
-      data: {
-        month: legacyMonth,
-        status: "pending",
-        revision: 2,
-        updated_by: "EMEN",
-        action: "submit",
-        draft_json: JSON.stringify(draft),
-        published_json: JSON.stringify(draft),
-      },
-    });
-    let legacy = await (
-      await call("EVAN", "schedule?month=" + legacyMonth)
-    ).json();
-    assert.equal(
-      (
-        await call("EVAN", "schedule/approve", {
-          month: legacyMonth,
-          revision: legacy.revision,
-          availabilityRevision: legacy.availabilityRevision,
-        })
-      ).status,
-      200,
-      "existing pending revision may finish approval",
-    );
-    legacy = await (await call("EVAN", "schedule?month=" + legacyMonth)).json();
-    assert.equal(legacy.status, "published");
-    assert.equal(
-      (
-        await call("EMEN", "schedule/generate", {
-          month: legacyMonth,
-          revision: legacy.revision,
-          availabilityRevision: legacy.availabilityRevision,
-        })
-      ).status,
-      409,
-    );
+    const overview = (await call("YUSIFA", "schedule-overview")).body;
+    assert.equal(overview.latestFinalMonth, month);
   } finally {
     await prisma.$disconnect();
   }

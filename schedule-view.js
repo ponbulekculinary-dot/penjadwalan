@@ -12,7 +12,7 @@ export function assignmentReason(member, slot, slots, availability, index) {
   return '';
 }
 export function scheduleView(record,member,availability=[],requests=[],history=[],availabilityRevision=0) {
-  const manager=['EMEN','EVAN'].includes(member),draft=record?.draft||null,published=record?.published||null;
+  const manager=['EMEN','EVAN','YUSIFA'].includes(member),draft=record?.draft||null,published=record?.published||null;
   const own=published?.filter(s=>s.member===member)||[];
   const keys=new Set(own.map(s=>[s.date,s.location,s.service].join('|')));
   const clean=s=>({date:s.date,location:s.location,service:s.service,start:s.start,end:s.end,role:s.role,member:s.member});
@@ -23,15 +23,16 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
   return {
     status:manager?record?.status||null:published?'published':null,
     revision:manager?record?.revision||0:undefined, availabilityRevision:manager?availabilityRevision:undefined,
+    requiresEmenReview:manager?!!record?.requiresEmenReview:undefined,
     approvalNote:manager?record?.approvalNote||null:null,
-    draft:manager?draft:null,draftSummary:report,
-    published:manager?published:published?own.map(clean):null,
+    draft:manager?(member==='YUSIFA'?draft?.map(clean)||null:draft):null,draftSummary:member==='YUSIFA'?null:report,
+    published:manager?(member==='YUSIFA'?published?.map(clean)||null:published):published?own.map(clean):null,
     teammates:manager?[]:published?.filter(s=>keys.has([s.date,s.location,s.service].join('|'))).map(clean)||[],
     counts:published?Object.fromEntries(Object.keys(MEMBER_ROLES).map(n=>[n,published.filter(s=>s.member===n).length])):null,
-    ownPK:totals?.[member]??null,totals:manager?totals:null,publishedAt:record?.publishedAt||null,
+    ownPK:totals?.[member]??null,totals:manager&&member!=='YUSIFA'?totals:null,publishedAt:record?.publishedAt||null,
     issues:manager?issues:undefined,
     travelWarnings:manager?feedback.warnings:undefined,
-    candidates:manager&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
+    candidates:manager&&member!=='YUSIFA'&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
     availability:manager?availability:undefined, requests:manager?requests:undefined,
     reviewBaseline:manager?published||record?.reviewBaseline||[]:undefined,
     reviewBaselineLabel:manager?(published?'Jadwal resmi':'Hasil generate awal'):undefined,

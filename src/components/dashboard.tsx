@@ -29,6 +29,7 @@ import {
 } from "./schedule-review";
 import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
+import { ApprovalActions, ApprovalSteps } from "./approval-actions";
 import { ScheduleStatus, ScheduleStatusBadge } from "./schedule-status";
 import { AvailabilityForm } from "./availability-form";
 import { SERVICE_RULES, type Slot } from "@/lib/scheduler";
@@ -92,8 +93,8 @@ export function Dashboard({
 }) {
   const requestCount = useRef(0),
     reminderChecked = useRef(false);
-  const manager = ["EMEN", "EVAN"].includes(member),
-    [view, setView] = useState("home"),
+  const manager = ["EMEN", "EVAN", "YUSIFA"].includes(member),
+    [view, setView] = useState(member === "YUSIFA" ? "approval" : "home"),
     [month, setMonth] = useState(monthNow),
     [data, setData] = useState<Data>({}),
     [schedule, setSchedule] = useState<Data>({}),
@@ -110,9 +111,11 @@ export function Dashboard({
     records: [],
     latestFinalMonth: null,
   });
-  const [teamTab, setTeamTab] = useState("recap"),
+  const [teamTab, setTeamTab] = useState(
+      member === "YUSIFA" ? "detail" : "recap",
+    ),
     [mode, setMode] = useState("list"),
-    [source, setSource] = useState("published"),
+    [source, setSource] = useState(member === "YUSIFA" ? "draft" : "published"),
     [location, setLocation] = useState(""),
     [service, setService] = useState(""),
     [search, setSearch] = useState(""),
@@ -136,10 +139,14 @@ export function Dashboard({
     setError("");
     try {
       const [a, b, c, d, e] = await Promise.all([
-        api("state"),
+        member === "YUSIFA" ? Promise.resolve({ user: member }) : api("state"),
         api("schedule?month=" + month),
-        api("dues"),
-        api("availability-locks"),
+        member === "YUSIFA"
+          ? Promise.resolve({ records: [], members: [] })
+          : api("dues"),
+        member === "YUSIFA"
+          ? Promise.resolve({ lockedMonths: [] })
+          : api("availability-locks"),
         manager
           ? api("schedule-overview")
           : Promise.resolve({ records: [], latestFinalMonth: null }),
@@ -158,7 +165,7 @@ export function Dashboard({
         try {
           seen = sessionStorage.getItem("frame-reminder:" + loginId) === "seen";
         } catch {}
-        const hasDues = c.records.some(
+        const hasDues = (c.records || []).some(
           (r: Data) => r.member === member && r.status === "unpaid",
         );
         setReminder(hasDues && !seen);
@@ -193,15 +200,19 @@ export function Dashboard({
       setPreview(null);
       await reload();
       setNotice(
-        action === "submit"
-          ? "Jadwal sudah dikirim. Status: Menunggu persetujuan Evan."
+        action === "approve_final"
+          ? "Yusifa menyetujui jadwal. Jadwal resmi sudah terbit dan dikunci."
           : action === "approve"
-            ? "Jadwal disetujui dan final. Bulan ini dikunci."
-            : "Perubahan tersimpan. Cek status dan riwayat jadwal di bawah.",
+            ? "Evan menyetujui. Menunggu final approval Yusifa."
+            : action === "accept_revision"
+              ? "Revisi disetujui Emen dan dikirim kembali ke Evan untuk approval ulang."
+              : "Perubahan tersimpan. Cek status dan riwayat review.",
       );
+      return true;
     } catch (e) {
       if (edit !== null || preview) setEditError((e as Error).message);
       else setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -226,23 +237,31 @@ export function Dashboard({
           (!service || x.service === service) &&
           (!search || x.member?.toLowerCase().includes(search.toLowerCase())),
       );
-  const menus = [
-    ["home", "Beranda"],
-    ["personal", "Jadwal Saya"],
-    ["availability", "Ketersediaan & Izin"],
-    ["cash", "Uang Kas Saya"],
-    ["account", "Akun"],
-    ...(manager
+  const menus =
+    member === "YUSIFA"
       ? [
-          ["team", "Jadwal Seluruh Tim"],
-          [
-            member === "EMEN" ? "generate" : "approval",
-            member === "EMEN" ? "Generate Jadwal" : "Approve Jadwal",
-          ],
+          ["approval", "Final Approval"],
+          ["account", "Akun"],
         ]
-      : []),
-    ...(member === "BOWO" ? [["cash-admin", "Kelola Uang Kas Anggota"]] : []),
-  ];
+      : [
+          ["home", "Beranda"],
+          ["personal", "Jadwal Saya"],
+          ["availability", "Ketersediaan & Izin"],
+          ["cash", "Uang Kas Saya"],
+          ["account", "Akun"],
+          ...(manager
+            ? [
+                ["team", "Jadwal Seluruh Tim"],
+                [
+                  member === "EMEN" ? "generate" : "approval",
+                  member === "EMEN" ? "Generate Jadwal" : "Approve Jadwal",
+                ],
+              ]
+            : []),
+          ...(member === "BOWO"
+            ? [["cash-admin", "Kelola Uang Kas Anggota"]]
+            : []),
+        ];
   const personalFiltered = own.filter(
     (x) =>
       (!location || x.location === location) &&
@@ -308,9 +327,10 @@ export function Dashboard({
     return { count: rows.length, pk: rows.reduce((a, x) => a + x.amount, 0) };
   }
   const canEditDraft =
-    manager &&
-    schedule.status !== "published" &&
-    ["draft", "pending"].includes(schedule.status) &&
+    ["EMEN", "EVAN"].includes(member) &&
+    (member === "EVAN"
+      ? ["draft", "pending"].includes(schedule.status)
+      : ["draft", "pending", "evan_revision"].includes(schedule.status)) &&
     source === "draft";
   const personalSessionKeys = new Set(
     personalFiltered.map((x) => [x.date, x.location, x.service].join("|")),
@@ -367,7 +387,7 @@ export function Dashboard({
                   setPreview(null);
                   setSearch("");
                   if (["team", "generate", "approval"].includes(key)) {
-                    setTeamTab(key === "approval" ? "review" : "detail");
+                    setTeamTab("detail");
                     setSource(
                       key === "team" && schedule.status === "published"
                         ? "published"
@@ -395,11 +415,13 @@ export function Dashboard({
           <p className="mt-1 text-xs text-slate-300">
             {member === "EMEN"
               ? "Scheduler"
-              : member === "EVAN"
-                ? "Approver"
-                : member === "BOWO"
-                  ? "Admin Uang Kas"
-                  : "Anggota tim"}
+              : member === "YUSIFA"
+                ? "Final Approver"
+                : member === "EVAN"
+                  ? "Reviewer"
+                  : member === "BOWO"
+                    ? "Admin Uang Kas"
+                    : "Anggota tim"}
           </p>
           <button
             className="mt-4 flex items-center gap-2 text-sm text-slate-300"
@@ -581,7 +603,7 @@ export function Dashboard({
         )}
         {["team", "generate", "approval"].includes(view) && manager && (
           <>
-            {view === "generate" && (
+            {["generate", "approval"].includes(view) && (
               <ScheduleStatus
                 records={overview.records || []}
                 selectedMonth={month}
@@ -591,7 +613,7 @@ export function Dashboard({
                     (record: Data) => record.month === value,
                   );
                   setMonth(value);
-                  setView("team");
+                  setView(member === "YUSIFA" ? "approval" : "team");
                   setSource(
                     selectedSchedule?.status === "published"
                       ? "published"
@@ -615,6 +637,7 @@ export function Dashboard({
             )}
             {controls}
             <Card>
+              <ApprovalSteps status={schedule.status} />
               <div className="flex flex-wrap gap-3">
                 <p className="mr-auto font-bold">
                   <ScheduleStatusBadge
@@ -634,40 +657,18 @@ export function Dashboard({
                       Generate Jadwal
                     </Button>
                   )}
-                {member === "EMEN" && schedule.status === "draft" && (
-                  <Button
-                    disabled={busy || (schedule.issues || []).length > 0}
-                    onClick={() => act("submit")}
-                  >
-                    Kirim ke Evan
-                  </Button>
-                )}
-                {member === "EVAN" && pending && (
-                  <>
-                    <Button
-                      disabled={busy || (schedule.issues || []).length > 0}
-                      onClick={() => act("approve")}
-                    >
-                      Approve & Terbitkan
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        const note = prompt("Catatan penolakan / revisi");
-                        if (note?.trim()) act("reject", { note });
-                      }}
-                    >
-                      Tolak / Minta Revisi
-                    </Button>
-                  </>
-                )}
+                <ApprovalActions
+                  member={member}
+                  schedule={schedule}
+                  busy={busy}
+                  act={act}
+                />
               </div>
               <p className="mt-3 text-sm text-slate-500">
                 Versi {schedule.revision || 0}.{" "}
                 {schedule.status === "published"
                   ? "Jadwal final dikunci dan tidak dapat diedit atau digenerate ulang."
-                  : "Setiap perubahan tersimpan sebagai versi baru. Jadwal belum final hingga Evan menyetujui."}
+                  : "Setiap perubahan tersimpan sebagai versi baru. Jadwal belum final hingga Yusifa menyetujui setelah review Evan."}
               </p>
               {schedule.approvalNote && (
                 <p className="mt-3 text-sm">
@@ -706,12 +707,14 @@ export function Dashboard({
               )}
             </Card>
             <div className="my-5 flex flex-wrap gap-2 rounded-xl bg-blue-50 p-2">
-              <Button
-                variant={teamTab === "recap" ? "default" : "ghost"}
-                onClick={() => setTeamTab("recap")}
-              >
-                Rekap PK Anggota
-              </Button>
+              {member !== "YUSIFA" && (
+                <Button
+                  variant={teamTab === "recap" ? "default" : "ghost"}
+                  onClick={() => setTeamTab("recap")}
+                >
+                  Rekap PK Anggota
+                </Button>
+              )}
               <Button
                 variant={teamTab === "detail" ? "default" : "ghost"}
                 onClick={() => setTeamTab("detail")}
@@ -810,7 +813,7 @@ export function Dashboard({
                   <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
                     Klik Ubah pada petugas untuk mengganti orang atau menukarnya
                     dengan penugasan lain. Perubahan baru menjadi jadwal resmi
-                    setelah Evan menyetujui.
+                    setelah final approval Yusifa.
                   </p>
                 )}
                 {mode === "grid" ? (

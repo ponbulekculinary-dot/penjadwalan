@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, pbkdf2Sync } from "node:crypto";
 import { spawn } from "node:child_process";
+const qaPort = Number(process.env.FRAME_QA_PORT || 3091);
+const qaPgPort = Number(process.env.FRAME_QA_PG_PORT || 55435);
 const password = randomBytes(24).toString("hex");
 const cluster = new EmbeddedPostgres({
   databaseDir: mkdtempSync(join(tmpdir(), "kamera-services-")),
   user: "frame",
   password,
-  port: 55435,
+  port: qaPgPort,
   persistent: false,
   autoRehydrateSymlinks: true,
   onLog: () => {},
@@ -30,13 +32,13 @@ try {
   await cluster.initialise();
   await cluster.start();
   await cluster.createDatabase("frame");
-  const connection = `postgresql://frame:${password}@localhost:55435/frame`;
+  const connection = `postgresql://frame:${password}@localhost:${qaPgPort}/frame`;
   const env = {
     ...process.env,
     DATABASE_URL: connection,
     DIRECT_URL: connection,
     AUTH_SECRET: randomBytes(32).toString("base64"),
-    AUTH_URL: "http://localhost:3091",
+    AUTH_URL: `http://localhost:${qaPort}`,
     AUTH_TRUST_HOST: "true",
     FRAME_SERVICE_RULES_POSTGRES: "yes",
     FRAME_LOCAL_PREVIEW: "yes",
@@ -81,14 +83,14 @@ try {
         "node_modules/next/dist/bin/next",
         "start",
         "-p",
-        "3091",
+        String(qaPort),
         "--hostname",
         "127.0.0.1",
       ],
       { env, stdio: "inherit" },
     );
     console.log(
-      "ISOLATED QA PREVIEW: http://localhost:3091 | fixture account AYU | fixture password LocalServiceRules!2026 | no production records",
+      `ISOLATED QA PREVIEW: http://localhost:${qaPort} | fixture accounts EMEN/EVAN/YUSIFA | fixture password LocalServiceRules!2026 | no production records`,
     );
     await new Promise((resolve) => {
       for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, resolve);

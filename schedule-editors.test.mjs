@@ -103,7 +103,10 @@ export async function scheduleEditorsScenario(call) {
   assert.ok(indices);
   assert.equal((await act("EVAN", "rotate", { indices })).status, 200);
   assert.ok((await get()).history.some(x=>x.actor === "EVAN" && x.action === "rotate"));
+  assert.equal((await act("EVAN", "send_revision", {note:"Periksa perubahan swap dan rotasi"})).status,200);
+  assert.equal((await act("EMEN", "accept_revision")).status,200);
   assert.equal((await act("EVAN", "approve")).status, 200);
+  assert.equal((await act("YUSIFA", "approve_final")).status,200);
   const official = (await get()).published;
   for (const member of ["EMEN", "EVAN"])
     assert.equal(
