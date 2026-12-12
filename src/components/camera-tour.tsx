@@ -94,7 +94,7 @@ export function CameraTour({ member, ready }: { member: string; ready: boolean }
             <p className="mt-4 text-xs font-semibold text-blue-700">
               Langkah {step + 1} dari {steps.length} · {current.menu}
             </p>
-            <Dialog.Title ref={title} tabIndex={-1} className="mt-1 text-xl font-bold leading-tight text-slate-900">
+            <Dialog.Title ref={title} tabIndex={-1} className="mt-1 text-xl font-bold leading-tight text-slate-900 focus:outline-none">
               {current.title}
             </Dialog.Title>
             <Dialog.Description className="mt-2 text-sm leading-relaxed text-slate-600">
