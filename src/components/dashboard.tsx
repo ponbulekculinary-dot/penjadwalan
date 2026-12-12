@@ -361,12 +361,12 @@ export function Dashboard({
   }
   const pending = schedule.status === "pending";
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
-      <aside className="bg-[#172844] p-5 text-white lg:sticky lg:top-0 lg:h-screen">
+    <div className="min-h-screen lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="min-w-0 bg-[#172844] p-5 text-white lg:sticky lg:top-0 lg:h-screen">
         <div className="mb-7 flex items-center gap-3 text-lg font-bold">
           <Camera /> Jadwal Kamera
         </div>
-        <nav className="flex gap-2 overflow-x-auto lg:block">
+        <nav className="flex max-w-full gap-2 overflow-x-auto lg:block">
           {menus.map(([key, label], i) => (
             <div key={key} className="shrink-0">
               {i === 5 && (
