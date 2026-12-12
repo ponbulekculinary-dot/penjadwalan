@@ -26,6 +26,10 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
     await p
       .getByText("Memuat data…", { exact: true })
       .waitFor({ state: "hidden" });
+    const guide = p.getByRole("dialog", { name: "Selamat datang!" });
+    await guide.waitFor({ timeout: 1_000 }).catch(() => {});
+    if (await guide.isVisible())
+      await guide.getByRole("button", { name: "Lewati" }).click();
   };
   const logout = async () => {
     await p.getByRole("button", { name: "Keluar", exact: true }).click();
