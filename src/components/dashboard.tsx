@@ -32,6 +32,7 @@ import { AssignmentPlanner } from "./assignment-planner";
 import { ApprovalActions, ApprovalSteps } from "./approval-actions";
 import { ScheduleStatus, ScheduleStatusBadge } from "./schedule-status";
 import { AvailabilityForm } from "./availability-form";
+import { CameraTour } from "./camera-tour";
 import { SERVICE_RULES, type Slot } from "@/lib/scheduler";
 type Data = Record<string, any>;
 const currency = (n: number) =>
@@ -434,9 +435,12 @@ export function Dashboard({
       <main className="min-w-0 p-4 lg:p-8">
         <header className="mb-7 flex items-center justify-between text-xs text-slate-500">
           <span>TAMSIR × MOI</span>
-          <button onClick={() => reload()} aria-label="Muat ulang">
-            <RefreshCw size={17} />
-          </button>
+          <div className="flex items-center gap-3">
+            <CameraTour key={member} member={member} ready={reminded && !loading && !reminder} />
+            <button onClick={() => reload()} aria-label="Muat ulang">
+              <RefreshCw size={17} />
+            </button>
+          </div>
         </header>
         <h1 className="mb-2 flex items-center gap-3 text-2xl font-bold">
           {view === "availability" && (
