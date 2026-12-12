@@ -42,7 +42,7 @@ try {
     );
   }
   await client.end();
-  if (process.env.FRAME_CHECK_CAMERA_TOUR !== '1') await run(process.execPath,['node_modules/tsx/dist/cli.mjs','--test','initial-password.test.ts'],env);
+  if (process.env.FRAME_CHECK_CAMERA_TOUR !== '1') await run(process.execPath,['--import','tsx','--test','initial-password.test.ts'],env);
   server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3091','--hostname','127.0.0.1'],{env,stdio:['ignore','pipe','pipe']});
   let output='';server.stdout.on('data',b=>output+=b);server.stderr.on('data',b=>output+=b);
   const origin='http://localhost:3091';
