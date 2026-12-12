@@ -10,10 +10,26 @@ test("real app: first-login tour, skip, replay, finish and account separation", 
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch({ executablePath });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true });
     const tour = page.getByRole("dialog").filter({
       has: page.getByRole("button", { name: "Lewati", exact: true }),
     });
+    async function checkSlide() {
+      const viewport = await page.evaluate(() => ({
+        width: window.visualViewport.width, height: window.visualViewport.height,
+        documentWidth: document.documentElement.scrollWidth,
+      }));
+      assert.equal(viewport.documentWidth, viewport.width, "App must not horizontally overflow");
+      for (const role of [
+        tour, tour.getByRole("img"),
+        tour.getByRole("button", { name: "Lewati" }),
+        tour.getByRole("button", { name: /Lanjut|Selesai/ }),
+      ]) {
+        const box = await role.boundingBox();
+        assert.ok(box && box.x >= -1 && box.x + box.width <= viewport.width + 1, "Slides and controls fit horizontally");
+        assert.ok(box.y >= -1 && box.y + box.height <= viewport.height + 1, "Slides and controls fit vertically");
+      }
+    }
     async function login(name) {
       await page.goto(origin);
       await page.getByLabel("Username", { exact: true }).fill(name);
@@ -21,7 +37,13 @@ test("real app: first-login tour, skip, replay, finish and account separation", 
       await page.getByRole("button", { name: "Masuk", exact: true }).click();
       await tour.getByRole("heading", { name: "Selamat datang!" }).waitFor();
     }
+    await page.addInitScript(() => {
+      localStorage.setItem("frame-camera-tour:v1:AYU", "seen");
+    });
     await login("AYU");
+    await checkSlide();
+    if (process.env.TOUR_SCREENSHOT) await page.screenshot({ path: process.env.TOUR_SCREENSHOT });
+
     await tour.getByRole("button", { name: "Lewati" }).click();
     await tour.waitFor({ state: "hidden" });
     await page.reload();
@@ -42,6 +64,12 @@ test("real app: first-login tour, skip, replay, finish and account separation", 
     await login("BOWO");
     for (let i = 0; i < 3; i++) await tour.getByRole("button", { name: "Lanjut" }).click();
     await tour.getByRole("heading", { name: "Perbarui pembayaran kas anggota" }).waitFor();
+    await checkSlide();
+    assert.match(await tour.getByRole("img").getAttribute("aria-label"), /Cari anggota/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkSlide();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await checkSlide();
   } finally {
     await browser.close();
   }
