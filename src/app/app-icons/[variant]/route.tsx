@@ -28,15 +28,11 @@ export async function GET(
   return new ImageResponse(
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 512 512" fill="none">
       <rect width="512" height="512" rx={opaque ? 0 : 108} fill="#172844" />
-      <path
-        d="M146 179h53l28-34h58l28 34h53c26 0 45 19 45 45v104c0 26-19 45-45 45H146c-26 0-45-19-45-45V224c0-26 19-45 45-45Z"
-        stroke="#F4F8FF"
-        strokeWidth="22"
-        strokeLinejoin="round"
-      />
-      <circle cx="256" cy="269" r="68" fill="#155EEF" />
-      <path d="m224 269 22 22 43-44" stroke="white" strokeWidth="19" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="366" cy="218" r="10" fill="#93C5FD" />
+      <rect x="122" y="139" width="268" height="242" rx="38" stroke="#F4F8FF" strokeWidth="20" />
+      <path d="M129 207h254M191 117v44m130-44v44" stroke="#F4F8FF" strokeWidth="20" strokeLinecap="round" />
+      <circle cx="256" cy="290" r="63" fill="#155EEF" />
+      <circle cx="256" cy="290" r="47" stroke="#93C5FD" strokeWidth="5" />
+      <path d="M256 262v56m-20-37h40" stroke="white" strokeWidth="13" strokeLinecap="round" />
     </svg>,
     { width: size, height: size },
   );
