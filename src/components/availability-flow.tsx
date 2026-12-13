@@ -101,7 +101,7 @@ export function AvailabilityFlow({
           }
         }}
       >
-        <section className={card}>
+        <section className={card} data-camera-guide="availability-month">
           <Step n={1}>Pilih bulan</Step>
           <label className="block space-y-2">
             Bulan pelayanan
@@ -113,7 +113,7 @@ export function AvailabilityFlow({
             />
           </label>
         </section>
-        <section className={card}>
+        <section className={card} data-camera-guide="availability-kind">
           <Step n={2}>Pilih jenis pengajuan</Step>
           <fieldset className="space-y-3" disabled={!dates.length}>
             <legend className="sr-only">Jenis pengajuan</legend>
