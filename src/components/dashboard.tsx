@@ -359,6 +359,17 @@ export function Dashboard({
     setPreview(next);
     setEdit(null);
   }
+  function navigate(key: string) {
+    setView(key);
+    setSelected([]);
+    setEdit(null);
+    setPreview(null);
+    setSearch("");
+    if (["team", "generate", "approval"].includes(key)) {
+      setTeamTab("detail");
+      setSource(key === "team" && schedule.status === "published" ? "published" : "draft");
+    }
+  }
   const pending = schedule.status === "pending";
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
@@ -381,21 +392,8 @@ export function Dashboard({
                     ? "bg-[#155eef] text-white"
                     : "text-slate-200 hover:bg-white/10")
                 }
-                onClick={() => {
-                  setView(key);
-                  setSelected([]);
-                  setEdit(null);
-                  setPreview(null);
-                  setSearch("");
-                  if (["team", "generate", "approval"].includes(key)) {
-                    setTeamTab("detail");
-                    setSource(
-                      key === "team" && schedule.status === "published"
-                        ? "published"
-                        : "draft",
-                    );
-                  }
-                }}
+                data-camera-guide={`nav-${key}`}
+                onClick={() => navigate(key)}
               >
                 {key === "home" ? (
                   <Home size={18} />
@@ -436,13 +434,13 @@ export function Dashboard({
         <header className="mb-7 flex items-center justify-between text-xs text-slate-500">
           <span>TAMSIR × MOI</span>
           <div className="flex items-center gap-3">
-            <CameraTour key={member} member={member} ready={reminded && !loading && !reminder} />
+            <CameraTour key={member} member={member} ready={reminded && !loading && !reminder} navigate={navigate} />
             <button onClick={() => reload()} aria-label="Muat ulang">
               <RefreshCw size={17} />
             </button>
           </div>
         </header>
-        <h1 className="mb-2 flex items-center gap-3 text-2xl font-bold">
+        <h1 data-camera-guide="view-heading" className="mb-2 flex items-center gap-3 text-2xl font-bold">
           {view === "availability" && (
             <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-blue-200 bg-blue-600 text-white">
               <CalendarDays />
