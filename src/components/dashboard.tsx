@@ -359,14 +359,25 @@ export function Dashboard({
     setPreview(next);
     setEdit(null);
   }
+  function navigate(key: string) {
+    setView(key);
+    setSelected([]);
+    setEdit(null);
+    setPreview(null);
+    setSearch("");
+    if (["team", "generate", "approval"].includes(key)) {
+      setTeamTab("detail");
+      setSource(key === "team" && schedule.status === "published" ? "published" : "draft");
+    }
+  }
   const pending = schedule.status === "pending";
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
-      <aside className="bg-[#172844] p-5 text-white lg:sticky lg:top-0 lg:h-screen">
+    <div className="min-h-screen lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="min-w-0 bg-[#172844] p-5 text-white lg:sticky lg:top-0 lg:h-screen">
         <div className="mb-7 flex items-center gap-3 text-lg font-bold">
           <Camera /> Jadwal Kamera
         </div>
-        <nav className="flex gap-2 overflow-x-auto lg:block">
+        <nav className="flex max-w-full gap-2 overflow-x-auto lg:block">
           {menus.map(([key, label], i) => (
             <div key={key} className="shrink-0">
               {i === 5 && (
@@ -381,21 +392,8 @@ export function Dashboard({
                     ? "bg-[#155eef] text-white"
                     : "text-slate-200 hover:bg-white/10")
                 }
-                onClick={() => {
-                  setView(key);
-                  setSelected([]);
-                  setEdit(null);
-                  setPreview(null);
-                  setSearch("");
-                  if (["team", "generate", "approval"].includes(key)) {
-                    setTeamTab("detail");
-                    setSource(
-                      key === "team" && schedule.status === "published"
-                        ? "published"
-                        : "draft",
-                    );
-                  }
-                }}
+                data-camera-guide={`nav-${key}`}
+                onClick={() => navigate(key)}
               >
                 {key === "home" ? (
                   <Home size={18} />
@@ -436,13 +434,13 @@ export function Dashboard({
         <header className="mb-7 flex items-center justify-between text-xs text-slate-500">
           <span>TAMSIR × MOI</span>
           <div className="flex items-center gap-3">
-            <CameraTour key={member} member={member} ready={reminded && !loading && !reminder} />
+            <CameraTour key={member} member={member} ready={reminded && !loading && !reminder} navigate={navigate} />
             <button onClick={() => reload()} aria-label="Muat ulang">
               <RefreshCw size={17} />
             </button>
           </div>
         </header>
-        <h1 className="mb-2 flex items-center gap-3 text-2xl font-bold">
+        <h1 data-camera-guide="view-heading" className="mb-2 flex items-center gap-3 text-2xl font-bold">
           {view === "availability" && (
             <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-blue-200 bg-blue-600 text-white">
               <CalendarDays />
