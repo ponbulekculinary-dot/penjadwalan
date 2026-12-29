@@ -164,6 +164,11 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
     await logout();
     await login("EVAN");
     s = await get();
+    // Evan can open the dedicated PK recap while the selected month is still a draft.
+    await p.getByRole("button",{name:"Rekap PK",exact:true}).click();
+    await p.getByRole("table",{name:"Total PK seluruh anggota"}).waitFor();
+    assert.equal(await p.getByLabel("Versi rekap PK").inputValue(),"draft");
+    assert.ok(await p.getByText("Estimasi PK draft · belum resmi").isVisible());
     assert.equal(
       (await act("assign", { index: 0, member: s.draft[0].member })).status,
       200,

@@ -31,6 +31,8 @@ import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
 import { ApprovalActions, ApprovalSteps } from "./approval-actions";
 import { GenerationAssistant } from "./generation-assistant";
+import { PKRecap } from "./pk-recap";
+import { canViewTeamPK } from "../../schedule-view.js";
 import { ScheduleStatus, ScheduleStatusBadge } from "./schedule-status";
 import { AvailabilityForm } from "./availability-form";
 import { CameraTour } from "./camera-tour";
@@ -96,6 +98,7 @@ export function Dashboard({
   const requestCount = useRef(0),
     reminderChecked = useRef(false);
   const manager = ["EMEN", "EVAN", "YUSIFA"].includes(member),
+    pkReviewer = canViewTeamPK(member),
     [view, setView] = useState(member === "YUSIFA" ? "approval" : "home"),
     [month, setMonth] = useState(monthNow),
     [data, setData] = useState<Data>({}),
@@ -255,6 +258,7 @@ export function Dashboard({
           ...(manager
             ? [
                 ["team", "Jadwal Seluruh Tim"],
+                ...(pkReviewer ? [["pk-recap", "Rekap PK"]] : []),
                 [
                   member === "EMEN" ? "generate" : "approval",
                   member === "EMEN" ? "Generate Jadwal" : "Approve Jadwal",
@@ -325,9 +329,10 @@ export function Dashboard({
     d.setMonth(d.getMonth() + n);
     setMonth(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
   }
-  function totals(name: string) {
-    const rows = slots.filter((s) => s.member === name);
-    return { count: rows.length, pk: rows.reduce((a, x) => a + x.amount, 0) };
+  function openPKRecap() {
+    setSearch("");
+    setTeamTab("recap");
+    setSource(schedule.status === "published" || !schedule.draft?.length ? "published" : "draft");
   }
   const canEditDraft =
     ["EMEN", "EVAN"].includes(member) &&
@@ -367,6 +372,9 @@ export function Dashboard({
     setEdit(null);
     setPreview(null);
     setSearch("");
+    if (key === "pk-recap" && pkReviewer) {
+      openPKRecap();
+    }
     if (["team", "generate", "approval"].includes(key)) {
       setTeamTab("detail");
       setSource(key === "team" && schedule.status === "published" ? "published" : "draft");
@@ -606,6 +614,16 @@ export function Dashboard({
             member={member}
           />
         )}
+        {view === "pk-recap" && pkReviewer && (
+          <>
+            <div className="mb-5 flex flex-wrap items-end gap-3">
+              <Button variant="outline" aria-label="Bulan sebelumnya" onClick={() => shiftMonth(-1)}><ArrowLeft size={16}/></Button>
+              <label>Bulan<Input type="month" value={month} onChange={(e) => setMonth(e.target.value)}/></label>
+              <Button variant="outline" aria-label="Bulan berikutnya" onClick={() => shiftMonth(1)}><ArrowRight size={16}/></Button>
+            </div>
+            <PKRecap member={member} schedule={schedule} month={month} source={source} setSource={setSource} loading={loading}/>
+          </>
+        )}
         {["team", "generate", "approval"].includes(view) && manager && (
           <>
             {["generate", "approval"].includes(view) && (
@@ -752,10 +770,10 @@ export function Dashboard({
               )}
             </Card>
             <div className="my-5 flex flex-wrap gap-2 rounded-xl bg-blue-50 p-2">
-              {member !== "YUSIFA" && (
+              {pkReviewer && (
                 <Button
                   variant={teamTab === "recap" ? "default" : "ghost"}
-                  onClick={() => setTeamTab("recap")}
+                  onClick={openPKRecap}
                 >
                   Rekap PK Anggota
                 </Button>
@@ -772,7 +790,7 @@ export function Dashboard({
               >
                 Riwayat & Review
               </Button>
-              <select
+              {teamTab !== "recap" && <select
                 className="max-w-52"
                 aria-label="Versi jadwal"
                 value={source}
@@ -780,7 +798,7 @@ export function Dashboard({
               >
                 <option value="published">Jadwal resmi</option>
                 <option value="draft">Draft / usulan</option>
-              </select>
+              </select>}
             </div>
             {teamTab === "review" ? (
               <>
@@ -791,47 +809,8 @@ export function Dashboard({
                 />
                 <ScheduleHistory history={schedule.history || []} />
               </>
-            ) : teamTab === "recap" ? (
-              <Card>
-                <p className="mb-4 text-sm text-blue-700">
-                  {source === "draft" && schedule.status !== "published"
-                    ? "Estimasi PK draft — belum resmi"
-                    : "PK jadwal resmi"}{" "}
-                  · {month}
-                </p>
-                <Input
-                  placeholder="Cari anggota"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <div className="mt-4 overflow-x-auto">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Anggota</th>
-                        <th>Jumlah Penugasan</th>
-                        <th>Total PK</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.keys(
-                        schedule.totals || schedule.draftSummary?.totals || {},
-                      )
-                        .filter((x) =>
-                          x.toLowerCase().includes(search.toLowerCase()),
-                        )
-                        .sort()
-                        .map((n) => (
-                          <tr key={n}>
-                            <td>{n}</td>
-                            <td>{totals(n).count}</td>
-                            <td>{currency(totals(n).pk)}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+            ) : teamTab === "recap" && pkReviewer ? (
+              <PKRecap member={member} schedule={schedule} month={month} source={source} setSource={setSource} loading={loading}/>
             ) : (
               <>
                 <div className="mb-4 flex flex-wrap gap-2">

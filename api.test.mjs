@@ -21,6 +21,14 @@ test('persistent database lifecycle, permissions, PK isolation, revision history
   assert.equal((await write('DEDY','generate')).status,403);
   assert.equal((await write('EMEN','generate')).status,200);
   let s=await get();assert.equal(s.draft.length,110);assert.ok(s.draft.every(x=>x.member!=='AGUS'));assert.equal(s.issues.length,0);
+  // Full-team PK is available in both Emen's and Evan's draft views.
+  assert.deepEqual((await get("EVAN")).draftSummary.totals,s.draftSummary.totals);
+  for(const viewer of ["YUSIFA","DEDY","BOWO"]){
+    const v=await get(viewer);
+    assert.equal(v.draftSummary,null);
+    assert.equal(v.totals,null);
+    assert.ok((v.reviewBaseline||[]).every(x=>!("amount" in x)));
+  }
   const first=s.draft[0],old=s.revision;
   assert.equal((await write('EMEN','assign',{index:0,member:null},s)).status,200);
   assert.equal((await write('EMEN','assign',{index:1,member:null},s)).status,409);
@@ -39,6 +47,14 @@ test('persistent database lifecycle, permissions, PK isolation, revision history
   assert.equal((await write('EVAN','approve')).status,200);
   assert.equal((await get()).published,null);assert.equal((await write('YUSIFA','approve_final')).status,200);
   s=await get();const published=structuredClone(s.published);assert.equal(s.history[0].actor,'YUSIFA');assert.equal(s.history[0].action,'approve_final');
+  assert.deepEqual((await get("EVAN")).totals,s.totals);
+  for(const viewer of ["YUSIFA","DEDY","BOWO"]){
+    const v=await get(viewer);
+    assert.equal(v.totals,null);
+    assert.equal(v.draftSummary,null);
+    assert.ok((v.published||[]).every(x=>!("amount" in x)));
+    assert.ok((v.reviewBaseline||[]).every(x=>!("amount" in x)));
+  }
   const member=await get('DEDY');assert.equal(member.draft,null);assert.equal(member.totals,null);assert.equal(member.candidates,undefined);assert.equal(member.history,undefined);assert.ok(member.published.length>0);assert.ok(member.teammates.some(x=>x.member!=='DEDY'));assert.ok(member.teammates.every(x=>!('amount'in x)));assert.ok(member.published.every(x=>x.member==='DEDY'&&!('amount'in x)));assert.equal(member.ownPK,s.totals.DEDY);assert.equal(Object.keys(member.counts).length,14);
   assert.equal((await call('EMEN','/api/cash',{member:'DEDY',status:'paid'})).status,403);
   assert.equal((await call('BOWO','/api/cash',{member:'DEDY',status:'paid'})).status,200);
