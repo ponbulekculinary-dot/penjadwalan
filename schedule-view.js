@@ -58,12 +58,15 @@ export function replacementSuggestions(index, slots, availability, activeMembers
     .sort((a, b) => Number(b.sameLocation) - Number(a.sameLocation) || a.monthCount - b.monthCount || a.dayCount - b.dayCount || a.name.localeCompare(b.name))
     .map(({name, reason}) => ({name, reason}));
 }
+export const canViewTeamPK = member => member === "EMEN" || member === "EVAN";
 export function scheduleView(record,member,availability=[],requests=[],history=[],availabilityRevision=0,activeMembers=Object.keys(MEMBER_ROLES)) {
   const manager=['EMEN','EVAN','YUSIFA'].includes(member),draft=record?.draft||null,published=record?.published||null;
   const own=published?.filter(s=>s.member===member)||[];
   const keys=new Set(own.map(s=>[s.date,s.location,s.service].join('|')));
   const clean=s=>({date:s.date,location:s.location,service:s.service,start:s.start,end:s.end,role:s.role,member:s.member});
   const totals=published?summary(published).totals:null;
+  const pkReviewer=canViewTeamPK(member);
+  const baseline=record?.published||record?.reviewBaseline||[];
   const report=manager&&draft?summary(draft,requests):null;
   const feedback=manager&&draft?assignmentFeedback(draft,availability):{hard:[],warnings:[]};
   const issues=feedback.hard.map(x=>({index:x.index,reason:x.message,detail:scheduleIssueDetail(x,draft,availability)})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message}))).map(issue=>({...issue,suggestions:replacementSuggestions(issue.index,draft,availability,activeMembers)}));
@@ -72,16 +75,16 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
     revision:manager?record?.revision||0:undefined, availabilityRevision:manager?availabilityRevision:undefined,
     requiresEmenReview:manager?!!record?.requiresEmenReview:undefined,
     approvalNote:manager?record?.approvalNote||null:null,
-    draft:manager?(member==='YUSIFA'?draft?.map(clean)||null:draft):null,draftSummary:member==='YUSIFA'?null:report,
+    draft:manager?(member==='YUSIFA'?draft?.map(clean)||null:draft):null,draftSummary:pkReviewer?report:null,
     published:manager?(member==='YUSIFA'?published?.map(clean)||null:published):published?own.map(clean):null,
     teammates:manager?[]:published?.filter(s=>keys.has([s.date,s.location,s.service].join('|'))).map(clean)||[],
     counts:published?Object.fromEntries(Object.keys(MEMBER_ROLES).map(n=>[n,published.filter(s=>s.member===n).length])):null,
-    ownPK:totals?.[member]??null,totals:manager&&member!=='YUSIFA'?totals:null,publishedAt:record?.publishedAt||null,
+    ownPK:totals?.[member]??null,totals:pkReviewer?totals:null,publishedAt:record?.publishedAt||null,
     issues:manager?issues:undefined,
     travelWarnings:manager?feedback.warnings:undefined,
     candidates:manager&&member!=='YUSIFA'&&draft?draft.map((s,i)=>Object.keys(MEMBER_ROLES).map(name=>({name,reason:assignmentReason(name,s,draft,availability,i)}))):undefined,
     availability:manager?availability:undefined, requests:manager?requests:undefined,
-    reviewBaseline:manager?published||record?.reviewBaseline||[]:undefined,
+    reviewBaseline:manager?(pkReviewer?baseline:baseline.map(clean)):undefined,
     reviewBaselineLabel:manager?(published?'Jadwal resmi':'Hasil generate awal'):undefined,
     history:manager?historyView(history):undefined
   };
