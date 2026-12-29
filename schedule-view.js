@@ -1,6 +1,6 @@
 import {historyView} from './schedule-diff.js';
 import {assignmentFeedback} from './assignment-plan.js';
-import {MEMBER_ROLES, summary, dailyLocationChanges, isUnavailable} from './scheduler.js';
+import {MEMBER_ROLES, summary, dailyLocationChanges, isUnavailable, unavailableEntries, allowedServices} from './scheduler.js';
 
 export function assignmentReason(member, slot, slots, availability, index) {
   if (!MEMBER_ROLES[member]?.includes(slot.role)) return 'Role tidak sesuai';
@@ -11,6 +11,35 @@ export function assignmentReason(member, slot, slots, availability, index) {
   if (dailyLocationChanges(member,slot,others)>1) return 'Maksimal satu kali pindah lokasi per hari';
   return '';
 }
+// Explain the very same availability rules that blocked the draft; no rules are relaxed.
+export function scheduleIssueDetail(issue, slots, availability) {
+  const slot = slots[issue.index];
+  if (!slot) return "";
+  const member = slot.member;
+  const session = s => `${s.location} ${s.service} · ${s.role}`;
+  if (issue.message === "Izin atau batasan ketersediaan") {
+    return unavailableEntries(member, slot, availability).map(entry => {
+      if (entry.kind === "day") return "Anggota mengajukan izin pada tanggal ini.";
+      if (entry.kind === "month_off") return "Anggota tidak tersedia sepanjang bulan ini.";
+      if (entry.kind === "month_morning") return `Anggota hanya tersedia di IR 1 dan IR 2 (${entry.location || "lokasi yang dipilih"}).`;
+      const choices = allowedServices(entry).map(s => `${s.location} ${s.service}`).join(", ");
+      const when = entry.kind === "day_services" ? "tanggal ini" : "bulan ini";
+      return choices ? `Pada ${when}, anggota hanya memilih: ${choices}.` : `Tidak ada sesi yang dipilih untuk ${when}.`;
+    }).join(" ");
+  }
+  if (issue.message === "Role tidak sesuai") {
+    return `Posisi yang dapat diisi: ${MEMBER_ROLES[member]?.join(", ") || "tidak terdaftar"}.`;
+  }
+  if (issue.message === "Jam ibadah bertabrakan") {
+    const conflicts = slots.filter((s, i) => i !== issue.index && s.member === member && s.date === slot.date && s.start < slot.end && slot.start < s.end);
+    return `Juga bertugas di: ${conflicts.map(session).join("; ")}.`;
+  }
+  if (issue.message === "Maksimal satu kali pindah lokasi per hari") {
+    return `Penugasan pada tanggal ini: ${slots.filter(s => s.member === member && s.date === slot.date).sort((a,b) => a.start-b.start).map(session).join("; ")}.`;
+  }
+  if (issue.message === "Slot kosong") return "Pilih petugas untuk posisi ini sebelum mengirim jadwal.";
+  return "";
+}
 export function scheduleView(record,member,availability=[],requests=[],history=[],availabilityRevision=0) {
   const manager=['EMEN','EVAN','YUSIFA'].includes(member),draft=record?.draft||null,published=record?.published||null;
   const own=published?.filter(s=>s.member===member)||[];
@@ -19,7 +48,7 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
   const totals=published?summary(published).totals:null;
   const report=manager&&draft?summary(draft,requests):null;
   const feedback=manager&&draft?assignmentFeedback(draft,availability):{hard:[],warnings:[]};
-  const issues=feedback.hard.map(x=>({index:x.index,reason:x.message})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message})));
+  const issues=feedback.hard.map(x=>({index:x.index,reason:x.message,detail:scheduleIssueDetail(x,draft,availability)})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message})));
   return {
     status:manager?record?.status||null:published?'published':null,
     revision:manager?record?.revision||0:undefined, availabilityRevision:manager?availabilityRevision:undefined,

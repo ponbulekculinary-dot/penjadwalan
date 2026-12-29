@@ -698,15 +698,39 @@ export function Dashboard({
                 </section>
               )}
               {!!schedule.issues?.length && (
-                <details className="mt-3 text-amber-700">
-                  <summary>
-                    {schedule.issues.length} masalah perlu diperiksa
+                <details open className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                  <summary className="cursor-pointer font-semibold">
+                    {schedule.issues.length} masalah perlu diperiksa sebelum mengirim atau menyetujui jadwal
                   </summary>
-                  {schedule.issues.map((x: Data, i: number) => (
-                    <p key={i}>
-                      Slot {x.index}: {x.reason}
-                    </p>
-                  ))}
+                  <p className="mt-2 text-sm">Perbaiki posisi yang bermasalah saja. Tidak perlu generate ulang.</p>
+                  <ul className="mt-3 space-y-3">
+                    {schedule.issues.map((x: Data, i: number) => {
+                      const slot = schedule.draft?.[x.index];
+                      return (
+                        <li key={i} className="rounded-lg border border-amber-200 bg-white p-3 text-sm">
+                          {slot && (
+                            <p className="font-semibold">
+                              {slot.member || "Belum ada petugas"} · {new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(slot.date + "T00:00:00Z"))}
+                              <br />
+                              {slot.location} {slot.service} · {slot.role}
+                            </p>
+                          )}
+                          <p className="mt-1 font-medium">{x.reason}</p>
+                          {x.detail && <p className="mt-1">{x.detail}</p>}
+                          {slot && canEditDraft && (
+                            <Button
+                              variant="outline"
+                              className="mt-2"
+                              disabled={busy || loading}
+                              onClick={() => openAssignment(x.index)}
+                            >
+                              Ubah petugas ini
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </details>
               )}
             </Card>

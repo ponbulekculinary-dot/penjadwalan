@@ -5,6 +5,7 @@ import { d1, migrate } from "./test-support.mjs";
 import worker from "./worker.js";
 import { slotsForMonth, canAssign } from "./scheduler.js";
 import { assignmentFeedback, planAssignments } from "./assignment-plan.js";
+import { scheduleView } from "./schedule-view.js";
 function fixture() {
   const all = slotsForMonth("2027-04").filter((s) => s.date === "2027-04-04");
   return [
@@ -250,3 +251,31 @@ if (process.env.FRAME_SERVICE_RULES_POSTGRES !== "yes")
       sqlite.close();
     }
   });
+
+test("review issues explain the exact restrictions without changing a draft", () => {
+  const slot = {
+    ...slotsForMonth("2027-04").find(s => s.date === "2027-04-04" && s.location === "MOI" && s.service === "IR 3" && s.role === "CAMERA 2"),
+    member: "ANDRE",
+  };
+  const draft = [slot];
+  const before = structuredClone(draft);
+  const availability = [{ member: "ANDRE", kind: "day_services", day: "2027-04-04", services_json: JSON.stringify([{location:"Tamsir",service:"IR 1"},{location:"MOI",service:"IR 2"}]) }];
+  const view = scheduleView({draft,status:"draft",revision:7}, "EMEN", availability);
+  assert.deepEqual(view.issues, [{index:0,reason:"Izin atau batasan ketersediaan",detail:"Pada tanggal ini, anggota hanya memilih: Tamsir IR 1, MOI IR 2."}]);
+  assert.equal(view.draft[view.issues[0].index].member, "ANDRE");
+  assert.deepEqual(draft,before);
+  for (const [entry, expected] of [
+    [{kind:"day",day:slot.date}, "izin pada tanggal ini"],
+    [{kind:"month_off",month:"2027-04"}, "tidak tersedia sepanjang bulan ini"],
+    [{kind:"month_morning",month:"2027-04",location:"Tamsir"}, "hanya tersedia di IR 1 dan IR 2"],
+    [{kind:"month_services",month:"2027-04",services:[{location:"MOI",service:"IR 2"}]}, "MOI IR 2"],
+  ]) {
+    const other = scheduleView({draft}, "EMEN", [{member:"ANDRE",...entry}]);
+    assert.ok(other.issues[0].detail.includes(expected));
+  }
+  const overlap = scheduleView({draft:[slot,{...slot,location:"Tamsir",service:"IR 3",role:"CAMERA 1"}]}, "EMEN");
+  assert.ok(overlap.issues[0].detail.includes("Tamsir IR 3 · CAMERA 1"));
+  assert.equal(scheduleView({draft}, "ANDRE", availability).issues, undefined);
+  const corrected = scheduleView({draft:[{...slot,member:"BOWO"}]}, "EMEN", availability);
+  assert.ok(corrected.issues[0].detail.includes("CAMERA 1"));
+});

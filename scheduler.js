@@ -34,8 +34,8 @@ export function allowedServices(entry){
   if(Array.isArray(entry.services))return entry.services;
   try{const value=JSON.parse(entry.services_json||'[]');return Array.isArray(value)?value:[]}catch{return []}
 }
-export function isUnavailable(member,slot,availability){
-  return availability.some(x=>x.member===member&&(
+export function unavailableEntries(member,slot,availability){
+  return availability.filter(x=>x.member===member&&(
     x.kind==='month_services'&&x.month===slot.date.slice(0,7)&&!allowedServices(x).some(s=>s.location===slot.location&&s.service===slot.service) ||
     x.kind==='day_services'&&x.day===slot.date&&!allowedServices(x).some(s=>s.location===slot.location&&s.service===slot.service) ||
     x.kind==='day'&&x.day===slot.date ||
@@ -44,6 +44,9 @@ export function isUnavailable(member,slot,availability){
       !['IR 1','IR 2'].includes(slot.service)||x.location!=='Kedua lokasi'&&x.location!==slot.location
     )
   ));
+}
+export function isUnavailable(member,slot,availability){
+  return unavailableEntries(member,slot,availability).length>0;
 }
 export function dailyLocationChanges(member,slot,assignments){
   const day=[...assignments.filter(x=>x.member===member&&x.date===slot.date),slot]
