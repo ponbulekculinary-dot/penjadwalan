@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { passwordMatches } from "@/lib/password";
+import { consumeRecoveryPassword } from "@/lib/recovery";
 const credentials = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(256),
@@ -27,8 +28,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (
           !passwordMatches(parsed.data.password, stored) ||
           !user?.password_hash
-        )
-          return null;
+        ) {
+          return user ? consumeRecoveryPassword(user.name, parsed.data.password) : null;
+        }
         if (parsed.data.password === "Password123" && !user.must_change_password)
           return null;
         return { id: user.name, name: user.name, passwordVersion: user.password_version };
