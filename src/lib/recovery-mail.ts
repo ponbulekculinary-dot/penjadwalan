@@ -1,21 +1,36 @@
+import nodemailer from "nodemailer";
+
 export function recoveryMailConfigured() {
-  return Boolean(process.env.BREVO_API_KEY?.trim() && process.env.RECOVERY_FROM_EMAIL?.trim());
+  return Boolean(process.env.RECOVERY_SMTP_USER?.trim() && process.env.RECOVERY_SMTP_KEY?.trim() && process.env.RECOVERY_FROM_EMAIL?.trim());
 }
 export type RecoveryMail = { email: string; subject: string; text: string };
 export async function sendRecoveryMail(mail: RecoveryMail) {
   if (!recoveryMailConfigured()) throw new Error("Recovery email not configured");
-  // No credentials, recipient addresses or tokens are written to application logs.
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": process.env.BREVO_API_KEY!, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      sender: { email: process.env.RECOVERY_FROM_EMAIL!, name: "Jadwal Kamera" },
-      to: [{ email: mail.email }],
-      subject: mail.subject,
-      textContent: mail.text,
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
+  // SMTP credentials are send-only; no account, contact or log management access.
+  // Always require STARTTLS, and await delivery acceptance before returning.
+  const transporter = nodemailer.createTransport({
+    host: "smtp-relay.brevo.com",
+    port: 587,
+    secure: false,
+    requireTLS: true,
+    auth: { user: process.env.RECOVERY_SMTP_USER!, pass: process.env.RECOVERY_SMTP_KEY! },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 12000,
+    logger: false,
+    debug: false,
   });
-  if (!response.ok) throw new Error("Recovery email delivery rejected");
+  try {
+    const info = await transporter.sendMail({
+      from: { name: "Jadwal Kamera", address: process.env.RECOVERY_FROM_EMAIL! },
+      to: mail.email,
+      subject: mail.subject,
+      text: mail.text,
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
+    if (!info.accepted.length || info.rejected.length) throw new Error("Recovery email delivery rejected");
+  } finally {
+    transporter.close();
+  }
 }

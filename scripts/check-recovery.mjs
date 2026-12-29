@@ -25,7 +25,7 @@ try {
   await setup.query("UPDATE recovery_challenges SET secret_hash=$1,password_version=4,expires_at=NOW()+interval '15 minutes',consumed=false WHERE member='YUSIFA' AND purpose='reset'",[createHash("sha256").update(temp).digest("hex")]);
   await setup.end();
   const origin="http://localhost:3092";
-  const env={...process.env,DATABASE_URL:databaseUrl,DIRECT_URL:databaseUrl,AUTH_SECRET:randomBytes(32).toString("base64"),AUTH_URL:origin,AUTH_TRUST_HOST:"true",BREVO_API_KEY:"",RECOVERY_FROM_EMAIL:""};
+  const env={...process.env,DATABASE_URL:databaseUrl,DIRECT_URL:databaseUrl,AUTH_SECRET:randomBytes(32).toString("base64"),AUTH_URL:origin,AUTH_TRUST_HOST:"true",RECOVERY_SMTP_USER:"",RECOVERY_SMTP_KEY:"",RECOVERY_FROM_EMAIL:""};
   server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-p","3092","--hostname","127.0.0.1"],{env,stdio:["ignore","pipe","pipe"]});
   let output="";server.stdout.on("data",b=>output+=b);server.stderr.on("data",b=>output+=b);
   for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break;}catch{} if(i===99)throw Error("Local Next server did not start: "+output);await new Promise(r=>setTimeout(r,200));}
