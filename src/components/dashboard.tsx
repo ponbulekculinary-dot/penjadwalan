@@ -717,6 +717,23 @@ export function Dashboard({
                           )}
                           <p className="mt-1 font-medium">{x.reason}</p>
                           {x.detail && <p className="mt-1">{x.detail}</p>}
+                          {Array.isArray(x.suggestions) && (
+                            <div className="mt-3 rounded-lg bg-slate-50 p-3 text-slate-700">
+                              <p className="font-semibold">Saran pengganti (sesuai jadwal saat ini)</p>
+                              {x.suggestions.length ? (
+                                <ul className="mt-1 space-y-1">
+                                  {x.suggestions.map((suggestion: Data, index: number) => (
+                                    <li key={suggestion.name}>
+                                      <strong>{suggestion.name}</strong>{index === 0 ? " (disarankan)" : ""} · {suggestion.reason}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="mt-1">Tidak ada pengganti langsung yang sesuai. Pertimbangkan tukar posisi atau konfirmasi ketersediaan anggota.</p>
+                              )}
+                              <p className="mt-2 text-xs">Saran tidak wajib diikuti. Konfirmasi langsung jika perlu.</p>
+                            </div>
+                          )}
                           {slot && canEditDraft && (
                             <Button
                               variant="outline"

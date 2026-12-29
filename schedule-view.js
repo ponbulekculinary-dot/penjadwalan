@@ -40,7 +40,25 @@ export function scheduleIssueDetail(issue, slots, availability) {
   if (issue.message === "Slot kosong") return "Pilih petugas untuk posisi ini sebelum mengirim jadwal.";
   return "";
 }
-export function scheduleView(record,member,availability=[],requests=[],history=[],availabilityRevision=0) {
+// Only propose active, eligible members whose current day allows this extra assignment.
+export function replacementSuggestions(index, slots, availability, activeMembers = Object.keys(MEMBER_ROLES)) {
+  const slot = slots[index];
+  if (!slot) return [];
+  return [...new Set(activeMembers)]
+    .filter(name => name !== slot.member && !assignmentReason(name, slot, slots, availability, index))
+    .map(name => {
+      const monthly = slots.filter(s => s.member === name);
+      const today = monthly.filter(s => s.date === slot.date);
+      const sameLocation = today.some(s => s.location === slot.location);
+      const reason = sameLocation ? "Sudah bertugas di lokasi ini"
+        : today.length ? "Jeda waktu dan perpindahan lokasi mencukupi"
+        : "Belum ada tugas pada tanggal ini";
+      return { name, reason, sameLocation, dayCount: today.length, monthCount: monthly.length };
+    })
+    .sort((a, b) => Number(b.sameLocation) - Number(a.sameLocation) || a.monthCount - b.monthCount || a.dayCount - b.dayCount || a.name.localeCompare(b.name))
+    .map(({name, reason}) => ({name, reason}));
+}
+export function scheduleView(record,member,availability=[],requests=[],history=[],availabilityRevision=0,activeMembers=Object.keys(MEMBER_ROLES)) {
   const manager=['EMEN','EVAN','YUSIFA'].includes(member),draft=record?.draft||null,published=record?.published||null;
   const own=published?.filter(s=>s.member===member)||[];
   const keys=new Set(own.map(s=>[s.date,s.location,s.service].join('|')));
@@ -48,7 +66,7 @@ export function scheduleView(record,member,availability=[],requests=[],history=[
   const totals=published?summary(published).totals:null;
   const report=manager&&draft?summary(draft,requests):null;
   const feedback=manager&&draft?assignmentFeedback(draft,availability):{hard:[],warnings:[]};
-  const issues=feedback.hard.map(x=>({index:x.index,reason:x.message,detail:scheduleIssueDetail(x,draft,availability)})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message})));
+  const issues=feedback.hard.map(x=>({index:x.index,reason:x.message,detail:scheduleIssueDetail(x,draft,availability)})).concat(feedback.warnings.filter(x=>!x.acknowledged).map(x=>({index:x.indices[0],reason:x.message}))).map(issue=>({...issue,suggestions:replacementSuggestions(issue.index,draft,availability,activeMembers)}));
   return {
     status:manager?record?.status||null:published?'published':null,
     revision:manager?record?.revision||0:undefined, availabilityRevision:manager?availabilityRevision:undefined,
