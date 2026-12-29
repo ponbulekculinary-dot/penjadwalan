@@ -13,6 +13,8 @@ model User {
   must_change_password Boolean @default(false)
   password_version Int @default(0)
   schedule_active Int @default(1)
+  recoveryEmail RecoveryEmail?
+  recoveryChallenges RecoveryChallenge[]
   @@map("users")
 }
 model Session {
@@ -97,4 +99,28 @@ model ExchangeRequest {
   note String
   created BigInt
   @@map("exchange_requests")
+}
+
+// Recovery data is isolated from scheduling data and existing user columns.
+model RecoveryEmail {
+  member String @id
+  email String @unique
+  verified_at DateTime
+  user User @relation(fields: [member], references: [name], onDelete: Cascade)
+  @@map("recovery_emails")
+}
+model RecoveryChallenge {
+  member String
+  purpose String
+  email String
+  secret_hash String
+  password_version Int
+  issued_at DateTime
+  expires_at DateTime
+  window_start DateTime
+  send_count Int
+  consumed Boolean @default(false)
+  user User @relation(fields: [member], references: [name], onDelete: Cascade)
+  @@id([member, purpose])
+  @@map("recovery_challenges")
 }

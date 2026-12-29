@@ -19,6 +19,7 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordForm } from "./password-form";
+import { RecoveryEmailForm } from "./recovery-email";
 import { ScheduleTable, ScheduleMatrix } from "./schedule-table";
 import {
   AssignmentCard,
@@ -1379,6 +1380,7 @@ function Account({ member }: { member: string }) {
   return (
     <Card>
       <PasswordForm member={member} />
+      <RecoveryEmailForm />
     </Card>
   );
 }

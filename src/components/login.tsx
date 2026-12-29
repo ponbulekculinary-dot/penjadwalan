@@ -7,12 +7,14 @@ import { z } from "zod";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Camera } from "lucide-react";
+import { ForgotPassword } from "./recovery-email";
 const schema = z.object({
   username: z.string().min(1, "Isi username"),
   password: z.string().min(1, "Isi password"),
 });
 export function Login() {
   const [error, setError] = useState("");
+  const [forgot, setForgot] = useState(false);
   const {
     register,
     handleSubmit,
@@ -40,7 +42,7 @@ export function Login() {
         <p className="mt-10 text-sm text-slate-400">Akun pribadi tim kamera</p>
       </section>
       <section className="flex items-center justify-center p-6">
-        <form
+        {forgot ? <ForgotPassword onBack={() => setForgot(false)} /> : <form
           className="w-full max-w-sm space-y-5"
           onSubmit={handleSubmit(async (values) => {
             setError("");
@@ -82,10 +84,11 @@ export function Login() {
           <Button className="w-full" disabled={isSubmitting}>
             {isSubmitting ? "Menghubungkan…" : "Masuk"}
           </Button>
+          <button type="button" className="block w-full text-right text-sm font-semibold text-blue-700" onClick={() => { setError(""); setForgot(true); }}>Lupa Password?</button>
           <p className="text-xs text-slate-500">
-            Gunakan nama anggota sebagai username. Password awal Password123 wajib diganti setelah login pertama.
+            Gunakan nama anggota sebagai username. Password awal wajib diganti setelah login pertama.
           </p>
-        </form>
+        </form>}
       </section>
     </main>
   );
