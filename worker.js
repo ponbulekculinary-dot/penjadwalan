@@ -232,7 +232,7 @@ async function handleApi(request, env) {
     } else {
       if (!slots) return fail(404,'Buat draft jadwal dulu.');
 
-      if(action==='plan'){try{slots=planAssignments(slots,data.changes,availability,{acknowledgeTravel:data.acknowledgeTravel===true,note:data.note,actor:member})}catch(error){return fail(409,error.message)}}
+      if(action==='plan'){try{slots=planAssignments(slots,data.changes,availability,{acknowledgeTravel:data.acknowledgeTravel===true,note:data.note,actor:member,scope:data.scope})}catch(error){return fail(409,error.message)}}
       if (action==='assign') {
         if (!Number.isInteger(data.index)||data.member!==null&&!MEMBERS.has(data.member)) return fail(400,'Pilihan slot tidak valid.');
         try { validateAssignment(slots,data.index,data.member,availability); } catch(error) {return fail(409,error.message);}

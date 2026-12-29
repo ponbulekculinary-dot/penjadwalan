@@ -136,6 +136,11 @@ function schedulePlanInput() {
       )
       .min(1)
       .max(200),
+    scope: z.object({
+      date,
+      location: z.enum(["MOI", "Tamsir"]),
+      service: z.enum(["IR 1", "IR 2", "IR 3", "IR 4"]),
+    }).optional(),
     acknowledgeTravel: z.boolean().optional(),
     note: z.string().trim().max(500).optional(),
   });
