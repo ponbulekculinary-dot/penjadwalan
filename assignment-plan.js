@@ -80,6 +80,17 @@ export function planAssignments(
     )
   )
     throw Error("Pilih perubahan petugas yang valid dan berbeda.");
+  if (options.scope) {
+    const { date, location, service } = options.scope;
+    if (
+      typeof date !== "string" || typeof location !== "string" ||
+      typeof service !== "string" ||
+      changes.some(({ index }) => slots[index].date !== date ||
+        slots[index].location !== location || slots[index].service !== service)
+    ) {
+      throw Error("Perubahan ditolak: ada petugas dari sesi lain. Muat ulang jadwal dan pilih sesi yang benar.");
+    }
+  }
   const next = slots.map((s) => ({
     ...s,
     travelExceptions: [...(s.travelExceptions || [])],

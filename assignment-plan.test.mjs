@@ -115,6 +115,30 @@ test("manual same-session swaps and multiple role replacements stay atomic in a 
   assert.ok(assignmentFeedback(single).hard.some((issue) => issue.index === switcher));
   assert.deepEqual(crew, snapshot);
 });
+test("session-scoped edits cannot change a different service, location or date", () => {
+  const all = slotsForMonth("2027-04");
+  const slots = [
+    { ...all.find((s) => s.date === "2027-04-04" && s.location === "Tamsir" && s.service === "IR 1" && s.role === "CAMERA 3"), member: "DEMAS" },
+    { ...all.find((s) => s.date === "2027-04-04" && s.location === "Tamsir" && s.service === "IR 2" && s.role === "JIMMY JIB"), member: "DEMAS" },
+    { ...all.find((s) => s.date === "2027-04-04" && s.location === "Tamsir" && s.service === "IR 2" && s.role === "CAMERA 1"), member: "BILLY" },
+    { ...all.find((s) => s.date === "2027-04-04" && s.location === "MOI" && s.service === "IR 2" && s.role === "CAMERA 1"), member: "AYU" },
+    { ...all.find((s) => s.date === "2027-04-11" && s.location === "Tamsir" && s.service === "IR 2" && s.role === "JIMMY JIB"), member: "DEMAS" },
+  ];
+  const scope = { date: "2027-04-04", location: "Tamsir", service: "IR 2" };
+  const snapshot = structuredClone(slots);
+  for (const i of [0, 3, 4]) {
+    assert.throws(
+      () => planAssignments(slots, [{ index: 1, member: "OWEN" }, { index: i, member: "DEMAS" }], [], { scope }),
+      /sesi lain/,
+    );
+  }
+  const next = planAssignments(slots, [
+    { index: 1, member: "OWEN" },
+    { index: 2, member: "MELVERN" },
+  ], [], { scope });
+  assert.deepEqual(next.map(s => s.member), ["DEMAS", "OWEN", "MELVERN", "AYU", "DEMAS"]);
+  assert.deepEqual(slots, snapshot);
+});
 export async function assignmentPlanScenario(call, db) {
   const month = "2027-04",
     slots = fixture();
@@ -136,6 +160,15 @@ export async function assignmentPlanScenario(call, db) {
     });
   };
   const changes = [{ index: 0, member: "ANDRE" }];
+  const initial = await get();
+  const scoped = { date: slots[0].date, location: slots[0].location, service: slots[0].service };
+  const rejected = await act("EMEN", "plan", {
+    changes: [{ index: 0, member: "ANDRE" }, { index: 1, member: "DEMAS" }],
+    scope: scoped,
+  });
+  assert.equal(rejected.status, 409);
+  assert.equal((await get()).revision, initial.revision);
+  assert.deepEqual((await get()).draft, initial.draft);
   for (const name of ["AYU", "BOWO", "ANDRE"])
     assert.equal((await act(name, "plan", { changes })).status, 403);
   assert.equal(
