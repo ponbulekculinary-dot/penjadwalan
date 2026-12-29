@@ -9,6 +9,7 @@ export function scheduleActorAllowed(member, action) {
   return (
     [
       "generate",
+      "preview_generate",
       "submit",
       "revise",
       "accept_revision",
@@ -25,7 +26,7 @@ export function scheduleTransition(
   if (!scheduleActorAllowed(member, action))
     throw Error("Akun ini tidak boleh melakukan tindakan jadwal tersebut.");
   if (status === "published") throw Error("Jadwal sudah final dan dikunci.");
-  if (action === "generate") {
+  if (action === "generate" || action === "preview_generate") {
     if (status && !["draft"].includes(status))
       throw Error("Jadwal sedang dalam proses review.");
     return "draft";

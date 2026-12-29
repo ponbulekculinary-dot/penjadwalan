@@ -30,6 +30,7 @@ import {
 import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
 import { ApprovalActions, ApprovalSteps } from "./approval-actions";
+import { GenerationAssistant } from "./generation-assistant";
 import { ScheduleStatus, ScheduleStatusBadge } from "./schedule-status";
 import { AvailabilityForm } from "./availability-form";
 import { CameraTour } from "./camera-tour";
@@ -133,7 +134,8 @@ export function Dashboard({
     [period, setPeriod] = useState(""),
     [cashFilter, setCashFilter] = useState("all"),
     [cashSort, setCashSort] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [generationAssistant, setGenerationAssistant] = useState(false);
   async function reload() {
     const request = ++requestCount.current;
     setLoading(true);
@@ -370,7 +372,6 @@ export function Dashboard({
       setSource(key === "team" && schedule.status === "published" ? "published" : "draft");
     }
   }
-  const pending = schedule.status === "pending";
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="min-w-0 bg-[#172844] p-5 text-white lg:sticky lg:top-0 lg:h-screen">
@@ -650,13 +651,12 @@ export function Dashboard({
                   />
                 </p>
                 {member === "EMEN" &&
-                  !pending &&
-                  schedule.status !== "published" &&
+                  (!schedule.status || schedule.status === "draft") &&
                   (!overview.latestFinalMonth ||
                     month > overview.latestFinalMonth) && (
                     <Button
                       disabled={busy || loading}
-                      onClick={() => act("generate")}
+                      onClick={() => setGenerationAssistant(true)}
                     >
                       Generate Jadwal
                     </Button>
@@ -1057,6 +1057,16 @@ export function Dashboard({
         )}
         {view === "account" && <Account member={member} />}
       </main>
+      {generationAssistant && member === "EMEN" && (
+        <GenerationAssistant
+          month={month}
+          revision={schedule.revision || 0}
+          availabilityRevision={schedule.availabilityRevision}
+          existingDraft={!!schedule.draft?.length}
+          close={() => setGenerationAssistant(false)}
+          onSaved={async () => { await reload(); setSource("draft"); setTeamTab("detail"); setGenerationAssistant(false); setNotice("Draft baru tersimpan. Periksa kembali sebelum dikirim ke Evan."); }}
+        />
+      )}
       {reminder && (
         <Modal title="Pengingat Uang Kas" close={() => setReminder(false)}>
           <p>
