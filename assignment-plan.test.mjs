@@ -5,7 +5,7 @@ import { d1, migrate } from "./test-support.mjs";
 import worker from "./worker.js";
 import { slotsForMonth, canAssign } from "./scheduler.js";
 import { assignmentFeedback, planAssignments } from "./assignment-plan.js";
-import { scheduleView } from "./schedule-view.js";
+import { scheduleView, replacementSuggestions } from "./schedule-view.js";
 function fixture() {
   const all = slotsForMonth("2027-04").filter((s) => s.date === "2027-04-04");
   return [
@@ -178,6 +178,14 @@ export async function assignmentPlanScenario(call, db) {
     200,
     "overlapping member may be saved in draft",
   );
+  const beforeSuggestion = await get();
+  assert.ok(beforeSuggestion.issues.find(x=>x.index===0).suggestions.some(x=>x.name==="BILLY"));
+  await db.prepare("UPDATE users SET schedule_active=0 WHERE name='BILLY'").run();
+  const disabledSuggestion = await get();
+  assert.ok(!disabledSuggestion.issues.find(x=>x.index===0).suggestions.some(x=>x.name==="BILLY"));
+  assert.deepEqual(disabledSuggestion.draft,beforeSuggestion.draft);
+  assert.equal(disabledSuggestion.revision,beforeSuggestion.revision);
+  await db.prepare("UPDATE users SET schedule_active=1 WHERE name='BILLY'").run();
   assert.equal(
     (await act("EMEN", "submit")).status,
     409,
@@ -261,7 +269,7 @@ test("review issues explain the exact restrictions without changing a draft", ()
   const before = structuredClone(draft);
   const availability = [{ member: "ANDRE", kind: "day_services", day: "2027-04-04", services_json: JSON.stringify([{location:"Tamsir",service:"IR 1"},{location:"MOI",service:"IR 2"}]) }];
   const view = scheduleView({draft,status:"draft",revision:7}, "EMEN", availability);
-  assert.deepEqual(view.issues, [{index:0,reason:"Izin atau batasan ketersediaan",detail:"Pada tanggal ini, anggota hanya memilih: Tamsir IR 1, MOI IR 2."}]);
+  assert.deepEqual(view.issues.map(({suggestions,...issue})=>issue), [{index:0,reason:"Izin atau batasan ketersediaan",detail:"Pada tanggal ini, anggota hanya memilih: Tamsir IR 1, MOI IR 2."}]);
   assert.equal(view.draft[view.issues[0].index].member, "ANDRE");
   assert.deepEqual(draft,before);
   for (const [entry, expected] of [
@@ -278,4 +286,26 @@ test("review issues explain the exact restrictions without changing a draft", ()
   assert.equal(scheduleView({draft}, "ANDRE", availability).issues, undefined);
   const corrected = scheduleView({draft:[{...slot,member:"BOWO"}]}, "EMEN", availability);
   assert.ok(corrected.issues[0].detail.includes("CAMERA 1"));
+});
+
+test("conflict recommendations respect active status, role, leave, overlap and travel", () => {
+  const template = slotsForMonth("2027-04").filter(s=>s.date==="2027-04-04");
+  const pick = (location,service,role, member) => ({...template.find(s=>s.location===location&&s.service===service&&s.role===role),member});
+  const slots = [
+    pick("MOI","IR 3","CAMERA 2","ANDRE"),
+    pick("MOI","IR 4","CAMERA 1","BILLY"),
+    pick("MOI","IR 3","SWITCHER","EVAN"),
+    pick("Tamsir","IR 2","JIMMY JIB","DEDY"),
+    pick("Tamsir","IR 3","JIMMY JIB","DEDY"),
+  ];
+  const before=structuredClone(slots);
+  const active=["ANDRE","BILLY","EVAN","DEDY","BOWO","DAUD","EVELYN"];
+  const availability=[{member:"ANDRE",kind:"day",day:"2027-04-04"},{member:"DAUD",kind:"day",day:"2027-04-04"}];
+  const suggestions = replacementSuggestions(0, slots, availability, active);
+  assert.deepEqual(suggestions.map(x=>x.name), ["BILLY","EVELYN"]);
+  assert.equal(suggestions[0].reason,"Sudah bertugas di lokasi ini");
+  const view = scheduleView({draft:slots},"EMEN",availability,[],[],0,active);
+  assert.deepEqual(view.issues[0].suggestions,suggestions);
+  assert.deepEqual(slots,before);
+  assert.equal(replacementSuggestions(0,slots,availability,[]).length,0);
 });
