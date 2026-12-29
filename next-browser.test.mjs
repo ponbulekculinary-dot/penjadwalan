@@ -146,9 +146,14 @@ test("Next/Auth.js/PostgreSQL real flow: RBAC, locks, swap, rotation, approval, 
       ).status,
       410,
     );
-    await p
-      .getByRole("button", { name: "Generate Jadwal", exact: true })
-      .click();
+    await p.getByRole("button", { name: "Muat ulang", exact: true }).click();
+    await p.getByText("Memuat data…", { exact: true }).waitFor({ state: "hidden" });
+    await p.getByRole("button", { name: "Generate Jadwal", exact: true }).click();
+    await p.getByLabel("Instruksi tambahan (opsional)").fill("EMEN hanya MOI");
+    await p.getByRole("button", { name: "Lihat Preview · belum disimpan", exact: true }).click();
+    await p.getByText("Instruksi yang diterapkan", { exact: true }).waitFor();
+    assert.equal((await get()).revision, s.revision);
+    await p.getByRole("button", { name: "Batal", exact: true }).click();
     await p.getByRole("button", { name: "Muat ulang", exact: true }).click();
     await p
       .getByText("Memuat data…", { exact: true })
