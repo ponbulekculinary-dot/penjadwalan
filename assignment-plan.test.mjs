@@ -88,6 +88,33 @@ test("free draft editing retains conflict notes; acknowledged travel and atomic 
     /valid/,
   );
 });
+test("manual same-session swaps and multiple role replacements stay atomic in a draft", () => {
+  const crew = slotsForMonth("2027-04")
+    .filter((s) => s.date === "2027-04-04" && s.location === "Tamsir" && s.service === "IR 2")
+    .map((s) => ({
+      ...s,
+      member: { SWITCHER: "DEDY", "CAMERA 1": "BILLY", "JIMMY JIB": "EVAN" }[s.role],
+    }));
+  const switcher = crew.findIndex((s) => s.role === "SWITCHER");
+  const jimmy = crew.findIndex((s) => s.role === "JIMMY JIB");
+  const camera = crew.findIndex((s) => s.role === "CAMERA 1");
+  const snapshot = structuredClone(crew);
+  const swapped = planAssignments(crew, [
+    { index: switcher, member: "EVAN" },
+    { index: jimmy, member: "DEDY" },
+    { index: camera, member: "MELVERN" },
+  ]);
+  assert.equal(swapped[switcher].member, "EVAN");
+  assert.equal(swapped[jimmy].member, "DEDY");
+  assert.equal(swapped[camera].member, "MELVERN");
+  assert.equal(assignmentFeedback(swapped).hard.length, 0);
+  const single = planAssignments(swapped, [{ index: switcher, member: "BOWO" }]);
+  assert.equal(single[switcher].member, "BOWO");
+  assert.equal(single[jimmy].member, "DEDY");
+  assert.equal(single[camera].member, "MELVERN");
+  assert.ok(assignmentFeedback(single).hard.some((issue) => issue.index === switcher));
+  assert.deepEqual(crew, snapshot);
+});
 export async function assignmentPlanScenario(call, db) {
   const month = "2027-04",
     slots = fixture();
