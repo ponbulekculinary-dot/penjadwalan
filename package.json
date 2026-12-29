@@ -8,7 +8,7 @@
     "dev": "next dev --hostname 0.0.0.0",
     "db:local": "wrangler d1 migrations apply frame-kamera --local",
     "deploy": "npm run build && wrangler deploy",
-    "test": "node scheduler.test.mjs && node api.test.mjs && node swap.test.mjs && node availability.test.mjs && node cash.test.mjs && node rotation.test.mjs && node schedule-lock.test.mjs && node generation-members.test.mjs && node leave-dates.test.mjs",
+    "test": "node scheduler.test.mjs && node api.test.mjs && node swap.test.mjs && node availability.test.mjs && node cash.test.mjs && node rotation.test.mjs && node schedule-lock.test.mjs && node generation-members.test.mjs && node leave-dates.test.mjs && node --import tsx --test approval-feedback.test.ts",
     "test:login": "npm run build:legacy && node login.test.mjs",
     "test:review": "npm run build:legacy && node review.test.mjs",
     "predeploy": "node scripts/deploy-check.mjs",

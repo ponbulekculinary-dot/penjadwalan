@@ -30,6 +30,8 @@ import {
 import { assignmentChanges } from "../../schedule-diff.js";
 import { AssignmentPlanner } from "./assignment-planner";
 import { ApprovalActions, ApprovalSteps } from "./approval-actions";
+import { ApprovalResult } from "./approval-result";
+import { isApprovalAction, approvalSuccess, approvalFailure, type ApprovalFeedback } from "@/lib/approval-feedback";
 import { GenerationAssistant } from "./generation-assistant";
 import { PKRecap } from "./pk-recap";
 import { canViewTeamPK } from "../../schedule-view.js";
@@ -57,6 +59,7 @@ export async function api(path: string, data?: unknown) {
     const e = Object.assign(
       new Error(value.error || "Permintaan gagal"),
       value,
+      { httpStatus: r.status },
     );
     throw e;
   }
@@ -138,7 +141,8 @@ export function Dashboard({
     [cashFilter, setCashFilter] = useState("all"),
     [cashSort, setCashSort] = useState(false),
     [busy, setBusy] = useState(false),
-    [generationAssistant, setGenerationAssistant] = useState(false);
+    [generationAssistant, setGenerationAssistant] = useState(false),
+    [approvalResult, setApprovalResult] = useState<ApprovalFeedback | null>(null);
   async function reload() {
     const request = ++requestCount.current;
     setLoading(true);
@@ -194,8 +198,10 @@ export function Dashboard({
     setBusy(true);
     setError("");
     setEditError("");
+    setNotice("");
+    if (isApprovalAction(action)) setApprovalResult(null);
     try {
-      await api("schedule/" + action, {
+      const response = await api("schedule/" + action, {
         month,
         revision: schedule.revision,
         availabilityRevision: schedule.availabilityRevision,
@@ -205,18 +211,18 @@ export function Dashboard({
       setEdit(null);
       setPreview(null);
       await reload();
-      setNotice(
-        action === "approve_final"
-          ? "Yusifa menyetujui jadwal. Jadwal resmi sudah terbit dan dikunci."
-          : action === "approve"
-            ? "Evan menyetujui. Menunggu final approval Yusifa."
-            : action === "accept_revision"
-              ? "Revisi disetujui Emen dan dikirim kembali ke Evan untuk approval ulang."
-              : "Perubahan tersimpan. Cek status dan riwayat review.",
-      );
+      const feedback = approvalSuccess(action, month, response, typeof extra.note === "string" ? extra.note : undefined);
+      if (feedback) {
+        setApprovalResult(feedback);
+        if (feedback.kind === "success") setNotice(feedback.title + " · " + feedback.status);
+        return feedback.kind === "success";
+      }
+      setNotice("Perubahan tersimpan. Cek status dan riwayat review.");
       return true;
     } catch (e) {
-      if (edit !== null || preview) setEditError((e as Error).message);
+      const feedback = approvalFailure(action, month, e);
+      if (feedback) setApprovalResult(feedback);
+      else if (edit !== null || preview) setEditError((e as Error).message);
       else setError((e as Error).message);
       return false;
     } finally {
@@ -682,7 +688,7 @@ export function Dashboard({
                 <ApprovalActions
                   member={member}
                   schedule={schedule}
-                  busy={busy}
+                  busy={busy || loading}
                   act={act}
                 />
               </div>
@@ -1036,6 +1042,7 @@ export function Dashboard({
         )}
         {view === "account" && <Account member={member} />}
       </main>
+      {approvalResult && <ApprovalResult feedback={approvalResult} close={() => setApprovalResult(null)} reload={reload}/>}
       {generationAssistant && member === "EMEN" && (
         <GenerationAssistant
           month={month}
